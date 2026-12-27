@@ -111,21 +111,27 @@ else
         python3 "$HOME/.config/ags/scripts/mpvpaper-daemon.py" daemon &
     fi
 
-    if [ -f "/etc/turing-plugins/libhyprbars.so" ]; then
+    if [ -f "$HOME/.local/share/saturno-desktop/plugins/libhyprbars.so" ]; then
+        hyprctl plugin load "$HOME/.local/share/saturno-desktop/plugins/libhyprbars.so" 2>/dev/null || true
+    elif [ -f "/etc/turing-plugins/libhyprbars.so" ]; then
         hyprctl plugin load "/etc/turing-plugins/libhyprbars.so" 2>/dev/null || true
     elif [ -f "$HOME/hyprbars-custom/build/libhyprbars.so" ]; then
         hyprctl plugin load "$HOME/hyprbars-custom/build/libhyprbars.so" 2>/dev/null || true
     fi
 
     # Liquid Glass 2.0 (Physical Snell meniscus refraction & frosted optical glass)
-    if [ -f "$HOME/.config/ags/plugins/liquidglass/build/libliquidglass.so" ]; then
+    if [ -f "$HOME/.local/share/saturno-desktop/plugins/libliquidglass.so" ]; then
+        hyprctl plugin load "$HOME/.local/share/saturno-desktop/plugins/libliquidglass.so" 2>/dev/null || true
+    elif [ -f "$HOME/.config/ags/plugins/liquidglass/build/libliquidglass.so" ]; then
         hyprctl plugin load "$HOME/.config/ags/plugins/liquidglass/build/libliquidglass.so" 2>/dev/null || true
     elif [ -f "/etc/turing-plugins/libliquidglass.so" ]; then
         hyprctl plugin load "/etc/turing-plugins/libliquidglass.so" 2>/dev/null || true
     fi
 
     # DockFX (GPU-accelerated dock open/minimize/restore/stash shader animations)
-    if [ -f "/etc/turing-plugins/libdockfx.so" ]; then
+    if [ -f "$HOME/.local/share/saturno-desktop/plugins/libdockfx.so" ]; then
+        hyprctl plugin load "$HOME/.local/share/saturno-desktop/plugins/libdockfx.so" 2>/dev/null || true
+    elif [ -f "/etc/turing-plugins/libdockfx.so" ]; then
         hyprctl plugin load "/etc/turing-plugins/libdockfx.so" 2>/dev/null || true
     elif [ -f "$HOME/.config/ags/plugins/dockfx/build/libdockfx.so" ]; then
         hyprctl plugin load "$HOME/.config/ags/plugins/dockfx/build/libdockfx.so" 2>/dev/null || true

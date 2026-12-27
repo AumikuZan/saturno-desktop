@@ -13,10 +13,11 @@ Saturno separa la interfaz de usuario del sistema base para permitir actualizaci
 
 - **`saturno-settings` (Python 3 + GTK4 / Libadwaita):** aplicación de ajustes, centro de control, menú de inicio, editor de barras y gestor de actualizaciones. En Turing Linux se ejecuta desde `~/.local/share/saturno-desktop/saturno-settings` con prioridad sobre el paquete base del sistema.
 - **`ags/` (AGS v1):** barras de estado, dock de aplicaciones, indicadores y estilos dinámicos sincronizados con la paleta Material You.
-- **Componentes nativos en Rust (`dist/saturno-bin-x86_64.tar.gz`):**
+- **Componentes nativos y plugins precompilados (`dist/saturno-bin-x86_64.tar.gz`):**
   - `turing-widgets`: motor de widgets de escritorio por ventana `Layer::Bottom` con detección automática de todas las barras activas en `positions.json`.
   - `turing-desktop-menu`: menú contextual nativo del escritorio.
-  - `mpvpaper-daemon` / `mpvpaper-ctl`: gestor de fondos estáticos y animados con extracción de paleta de colores.
+  - `mpvpaper-daemon` / `mpvpaper-ctl` / `saturno-wall-gpu`: gestor de fondos estáticos y animados con extracción de paleta de colores.
+  - `plugins/libhyprbars.so`, `plugins/libliquidglass.so`, `plugins/libdockfx.so`: plugins C++ compilados exclusivamente para Hyprland `0.52.2` (barra de títulos, efecto Liquid Glass y animaciones DockFX).
 - **`hypr/`:** configuración base y scripts de inicio de sesión para Hyprland `0.52.2`.
 
 ## Instalación manual

@@ -151,32 +151,63 @@ def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
                 if saved_pos is not None:
                     pos_file.write_bytes(saved_pos)
 
-            # 3. Optional precompiled native binaries from GitHub Release
+            # 3. Optional precompiled native binaries & Hyprland 0.52.2 plugins from GitHub Release
             if bin_url:
                 bin_tar = tmp_path / "saturno-bin.tar.gz"
                 breq = urllib.request.Request(bin_url, headers=headers)
                 with urllib.request.urlopen(breq, timeout=45) as resp, open(bin_tar, "wb") as out_f:
                     shutil.copyfileobj(resp, out_f)
+                bin_stage = tmp_path / "bin_stage"
+                bin_stage.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(bin_tar, "r:gz") as tf:
+                    tf.extractall(bin_stage)
+
                 local_bin = Path.home() / ".local" / "bin"
                 local_bin.mkdir(parents=True, exist_ok=True)
-                with tarfile.open(bin_tar, "r:gz") as tf:
-                    tf.extractall(local_bin)
-                for b in local_bin.iterdir():
-                    if b.is_file():
-                        b.chmod(b.stat().st_mode | 0o111)
+                for item in bin_stage.iterdir():
+                    if item.is_file():
+                        dst = local_bin / item.name
+                        shutil.copy2(item, dst)
+                        dst.chmod(dst.stat().st_mode | 0o111)
+
+                plugins_src = bin_stage / "plugins"
+                if plugins_src.is_dir():
+                    plugins_dst = SATURNO_LOCAL_DIR / "plugins"
+                    plugins_dst.mkdir(parents=True, exist_ok=True)
+                    symlink_map = {
+                        "libhyprbars.so": Path.home() / "hyprbars-custom" / "build" / "libhyprbars.so",
+                        "libliquidglass.so": Path.home() / ".config" / "ags" / "plugins" / "liquidglass" / "build" / "libliquidglass.so",
+                        "libdockfx.so": Path.home() / ".config" / "ags" / "plugins" / "dockfx" / "build" / "libdockfx.so",
+                    }
+                    for so_file in plugins_src.glob("*.so"):
+                        dst_so = plugins_dst / so_file.name
+                        shutil.copy2(so_file, dst_so)
+                        link_path = symlink_map.get(so_file.name)
+                        if link_path is not None:
+                            link_path.parent.mkdir(parents=True, exist_ok=True)
+                            if link_path.is_symlink() or link_path.exists():
+                                link_path.unlink()
+                            link_path.symlink_to(dst_so)
+                        if shutil.which("hyprctl"):
+                            subprocess.run(["hyprctl", "plugin", "unload", str(dst_so)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                            subprocess.run(["hyprctl", "plugin", "load", str(dst_so)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
             SATURNO_VERSION_FILE.write_text(f"{remote_ver}\n", encoding="utf-8")
 
-        # 4. Hot-reload turing-widgets & AGS without rebooting
+        # 4. Hot-reload turing-widgets, mpvpaper-daemon & AGS without rebooting
         subprocess.run(["pkill", "-x", "turing-widgets"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         tw_bin = Path.home() / ".local" / "bin" / "turing-widgets"
         if tw_bin.is_file():
             subprocess.Popen([str(tw_bin)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        mpv_bin = Path.home() / ".local" / "bin" / "mpvpaper-daemon"
+        if mpv_bin.is_file():
+            subprocess.run(["pkill", "-x", "mpvpaper-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            subprocess.Popen([str(mpv_bin), "daemon"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         subprocess.run(["pkill", "-x", "ags"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         if shutil.which("ags"):
             subprocess.Popen(["ags"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-        return (True, f"Saturno Desktop actualizado a v{remote_ver}.")
+        return (True, f"Saturno Desktop actualizado a v{remote_ver} (plugins + daemons recargados).")
     except Exception as exc:
         return (False, f"Error actualizando Saturno: {exc}")
 
@@ -516,20 +547,90 @@ class UpdatesModule(SettingsModule):
         self._progress_group.set_visible(False)
         page.add(self._progress_group)
 
-        # 1. Estado del sistema (+ actualizaciones disponibles desplegadas debajo si existen)
-        self._status_group = Adw.PreferencesGroup(title="Estado del sistema")
+        # 1. Actualizaciones del sistema (paquetes base + Flatpak, sin cambiar kernel)
+        self._status_group = Adw.PreferencesGroup(
+            title="Actualizaciones del sistema",
+            description="Paquetes del sistema (Nixpkgs, Home Manager) y apps Flatpak sin alterar el kernel",
+        )
 
         self._status_row = Adw.ActionRow(
             title="Comprobando actualizaciones...",
             subtitle="Consultando NixOS Flake y Flatpak",
         )
         self._status_row.add_prefix(Gtk.Image.new_from_icon_name("software-update-available-symbolic"))
-        self._check_btn = Gtk.Button(label="Buscar", valign=Gtk.Align.CENTER)
-        self._check_btn.add_css_class("suggested-action")
+        sys_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
+        self._check_btn = Gtk.Button(label="Buscar")
         self._check_btn.add_css_class("pill")
         self._check_btn.connect("clicked", lambda *_: self.refresh(check_remote=True))
-        self._status_row.add_suffix(self._check_btn)
+
+        sys_upd_btn = Gtk.Button(label="Actualizar sistema")
+        sys_upd_btn.add_css_class("suggested-action")
+        sys_upd_btn.add_css_class("pill")
+        sys_upd_btn.connect("clicked", lambda *_: self._start_job(
+            "Actualizando sistema base (sin modificar kernel)",
+            [
+                UpdateStep(
+                    "Actualizando Nixpkgs y Home Manager",
+                    ["nix", "flake", "update", "nixpkgs", "home-manager", "--flake", str(FLAKE_DIR)],
+                    needs_sudo=True,
+                ),
+                UpdateStep(
+                    "Aplicando nueva generación del sistema",
+                    ["nixos-rebuild", "switch", "--flake", FLAKE_TARGET],
+                    needs_sudo=True,
+                ),
+                UpdateStep(
+                    "Actualizando aplicaciones Flatpak",
+                    ["flatpak", "update", "-y"],
+                    needs_sudo=False,
+                    optional=True,
+                ),
+            ],
+        ))
+        self._static_action_buttons.append(sys_upd_btn)
+        sys_btns.append(self._check_btn)
+        sys_btns.append(sys_upd_btn)
+        self._status_row.add_suffix(sys_btns)
         self._status_group.add(self._status_row)
+        page.add(self._status_group)
+
+        # 1b. Actualizaciones de Kernel (independiente del resto del sistema)
+        kernel_group = Adw.PreferencesGroup(
+            title="Actualizaciones de Kernel",
+            description="Actualiza el kernel CachyOS BORE de forma independiente cuando lo decidas",
+        )
+
+        self._system_row = Adw.ActionRow(
+            title=f"Kernel activo: {platform.release()}",
+            subtitle="Consultando generación de NixOS...",
+        )
+        self._system_row.add_prefix(Gtk.Image.new_from_icon_name("computer-symbolic"))
+        kern_upd_btn = Gtk.Button(label="Actualizar kernel", valign=Gtk.Align.CENTER)
+        kern_upd_btn.add_css_class("pill")
+        kern_upd_btn.connect("clicked", lambda *_: self._confirm_action(
+            heading="¿Actualizar el Kernel CachyOS BORE?",
+            body="Solo se actualizará el input nix-cachyos-kernel y se aplicará la generación. Requiere reiniciar para arrancar con el nuevo kernel.",
+            confirm_label="Actualizar kernel",
+            destructive=False,
+            on_confirm=lambda: self._start_job(
+                "Actualizando Kernel CachyOS (BORE)",
+                [
+                    UpdateStep(
+                        "Actualizando input nix-cachyos-kernel",
+                        ["nix", "flake", "update", "nix-cachyos-kernel", "--flake", str(FLAKE_DIR)],
+                        needs_sudo=True,
+                    ),
+                    UpdateStep(
+                        "Aplicando nuevo kernel",
+                        ["nixos-rebuild", "switch", "--flake", FLAKE_TARGET],
+                        needs_sudo=True,
+                    ),
+                ],
+            ),
+        ))
+        self._static_action_buttons.append(kern_upd_btn)
+        self._system_row.add_suffix(kern_upd_btn)
+        kernel_group.add(self._system_row)
 
         self._reboot_row = Adw.ActionRow(
             title="Reinicio pendiente",
@@ -543,20 +644,13 @@ class UpdatesModule(SettingsModule):
         self._reboot_row.add_suffix(reboot_btn)
         self._reboot_row.set_visible(False)
         self._static_action_buttons.append(reboot_btn)
-        self._status_group.add(self._reboot_row)
+        kernel_group.add(self._reboot_row)
+        page.add(kernel_group)
 
-        self._system_row = Adw.ActionRow(
-            title=f"Kernel activo: {platform.release()}",
-            subtitle="Consultando generación de NixOS...",
-        )
-        self._system_row.add_prefix(Gtk.Image.new_from_icon_name("computer-symbolic"))
-        self._status_group.add(self._system_row)
-        page.add(self._status_group)
-
-        # 1b. Saturno Desktop (Actualización rápida desde GitHub sin compilar)
+        # 1c. Saturno Desktop (Actualización rápida desde GitHub sin compilar)
         sat_group = Adw.PreferencesGroup(
             title="Saturno Desktop (Hyprland 0.52.2)",
-            description=f"Actualiza interfaz, barras y widgets directo desde github.com/{SATURNO_GH_REPO} sin compilar NixOS",
+            description=f"Actualiza interfaz, barras, Liquid Glass, hyprbars, DockFX y mpvpaper-daemon desde github.com/{SATURNO_GH_REPO}",
         )
         self._saturno_latest_info: dict[str, str] = {}
         self._saturno_row = Adw.ActionRow(

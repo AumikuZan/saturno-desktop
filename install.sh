@@ -24,14 +24,38 @@ if [ -n "$TMP_POS" ] && [ -f "$TMP_POS" ]; then
 fi
 
 if [ -f "$REPO_DIR/dist/saturno-bin-x86_64.tar.gz" ]; then
-  echo "[Saturno] Instalando binarios nativos en $BIN_DIR..."
-  tar -xzf "$REPO_DIR/dist/saturno-bin-x86_64.tar.gz" -C "$BIN_DIR"
-  chmod +x "$BIN_DIR/"* 2>/dev/null || true
+  echo "[Saturno] Instalando binarios nativos y plugins de Hyprland 0.52.2..."
+  TMP_BIN="$(mktemp -d)"
+  tar -xzf "$REPO_DIR/dist/saturno-bin-x86_64.tar.gz" -C "$TMP_BIN"
+  for f in "$TMP_BIN"/*; do
+    [ -f "$f" ] || continue
+    cp -f "$f" "$BIN_DIR/"
+    chmod +x "$BIN_DIR/$(basename "$f")"
+  done
+  if [ -d "$TMP_BIN/plugins" ]; then
+    mkdir -p "$SATURNO_DIR/plugins" \
+      "$HOME/hyprbars-custom/build" \
+      "$HOME/.config/ags/plugins/liquidglass/build" \
+      "$HOME/.config/ags/plugins/dockfx/build"
+    cp -f "$TMP_BIN/plugins/"*.so "$SATURNO_DIR/plugins/"
+    ln -sfn "$SATURNO_DIR/plugins/libhyprbars.so" "$HOME/hyprbars-custom/build/libhyprbars.so"
+    ln -sfn "$SATURNO_DIR/plugins/libliquidglass.so" "$HOME/.config/ags/plugins/liquidglass/build/libliquidglass.so"
+    ln -sfn "$SATURNO_DIR/plugins/libdockfx.so" "$HOME/.config/ags/plugins/dockfx/build/libdockfx.so"
+    if command -v hyprctl >/dev/null 2>&1; then
+      for so in libhyprbars.so libliquidglass.so libdockfx.so; do
+        hyprctl plugin unload "$SATURNO_DIR/plugins/$so" >/dev/null 2>&1 || true
+        hyprctl plugin load "$SATURNO_DIR/plugins/$so" >/dev/null 2>&1 || true
+      done
+    fi
+  fi
+  rm -rf "$TMP_BIN"
 fi
 
-echo "[Saturno] Recargando widgets y barras..."
+echo "[Saturno] Recargando widgets, fondos y barras..."
 pkill -x turing-widgets 2>/dev/null || true
 [ -x "$BIN_DIR/turing-widgets" ] && nohup "$BIN_DIR/turing-widgets" >/dev/null 2>&1 &
+pkill -x mpvpaper-daemon 2>/dev/null || true
+[ -x "$BIN_DIR/mpvpaper-daemon" ] && nohup "$BIN_DIR/mpvpaper-daemon" daemon >/dev/null 2>&1 &
 pkill -x ags 2>/dev/null || true
 command -v ags >/dev/null 2>&1 && nohup ags >/dev/null 2>&1 &
 
