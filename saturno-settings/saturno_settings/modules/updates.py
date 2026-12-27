@@ -124,7 +124,10 @@ def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
             extract_dir = tmp_path / "src"
             extract_dir.mkdir(parents=True, exist_ok=True)
             with tarfile.open(src_tar, "r:gz") as tf:
-                tf.extractall(extract_dir)
+                try:
+                    tf.extractall(extract_dir, filter="fully_trusted")
+                except TypeError:
+                    tf.extractall(extract_dir)
 
             roots = [p for p in extract_dir.iterdir() if p.is_dir()]
             repo_root = roots[0] if roots else extract_dir
@@ -136,7 +139,7 @@ def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
                 dst_settings = SATURNO_LOCAL_DIR / "saturno-settings"
                 if dst_settings.exists():
                     shutil.rmtree(dst_settings)
-                shutil.copytree(new_settings, dst_settings)
+                shutil.copytree(new_settings, dst_settings, symlinks=True)
 
             # 2. Update ~/.config/ags while preserving user's positions.json
             new_ags = repo_root / "ags"
@@ -147,7 +150,7 @@ def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
                 pos_file = ags_dst / "positions.json"
                 if pos_file.is_file():
                     saved_pos = pos_file.read_bytes()
-                shutil.copytree(new_ags, ags_dst, dirs_exist_ok=True)
+                shutil.copytree(new_ags, ags_dst, dirs_exist_ok=True, symlinks=True)
                 if saved_pos is not None:
                     pos_file.write_bytes(saved_pos)
 
@@ -160,15 +163,20 @@ def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
                 bin_stage = tmp_path / "bin_stage"
                 bin_stage.mkdir(parents=True, exist_ok=True)
                 with tarfile.open(bin_tar, "r:gz") as tf:
-                    tf.extractall(bin_stage)
+                    try:
+                        tf.extractall(bin_stage, filter="fully_trusted")
+                    except TypeError:
+                        tf.extractall(bin_stage)
 
                 local_bin = Path.home() / ".local" / "bin"
                 local_bin.mkdir(parents=True, exist_ok=True)
                 for item in bin_stage.iterdir():
                     if item.is_file():
                         dst = local_bin / item.name
-                        shutil.copy2(item, dst)
-                        dst.chmod(dst.stat().st_mode | 0o111)
+                        tmp_dst = local_bin / f".{item.name}.new"
+                        shutil.copy2(item, tmp_dst)
+                        tmp_dst.chmod(tmp_dst.stat().st_mode | 0o111)
+                        os.replace(tmp_dst, dst)
 
                 plugins_src = bin_stage / "plugins"
                 if plugins_src.is_dir():
@@ -181,7 +189,9 @@ def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
                     }
                     for so_file in plugins_src.glob("*.so"):
                         dst_so = plugins_dst / so_file.name
-                        shutil.copy2(so_file, dst_so)
+                        tmp_so = plugins_dst / f".{so_file.name}.new"
+                        shutil.copy2(so_file, tmp_so)
+                        os.replace(tmp_so, dst_so)
                         link_path = symlink_map.get(so_file.name)
                         if link_path is not None:
                             link_path.parent.mkdir(parents=True, exist_ok=True)
