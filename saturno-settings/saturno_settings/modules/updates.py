@@ -41,8 +41,304 @@ NIX_PROFILES_DIR = Path("/nix/var/nix/profiles")
 
 SATURNO_GH_REPO = "AumikuZan/saturno-desktop"
 SATURNO_LOCAL_DIR = Path.home() / ".local" / "share" / "saturno-desktop"
+SATURNO_BACKUPS_DIR = SATURNO_LOCAL_DIR / "backups"
+SATURNO_STATE_FILE = SATURNO_LOCAL_DIR / "components.json"
 SATURNO_VERSION_FILE = SATURNO_LOCAL_DIR / "VERSION"
 SATURNO_DEFAULT_VERSION = "1.0.0"
+
+SATURNO_COMPONENTS: list[tuple[str, str, str, str]] = [
+    ("settings", "Ajustes y paneles", "saturno-settings (GTK4)", "preferences-system-symbolic"),
+    ("ags", "Barras y Dock", "AGS v1 (conserva positions.json)", "view-grid-symbolic"),
+    ("widgets", "Widgets de escritorio", "turing-widgets + menú contextual", "view-app-grid-symbolic"),
+    ("wallpapers", "Motor de fondos", "mpvpaper-daemon + saturno-wall-gpu", "preferences-desktop-wallpaper-symbolic"),
+    ("plugins", "Plugins Hyprland 0.52.2", "hyprbars, Liquid Glass y DockFX", "application-x-addon-symbolic"),
+]
+
+
+def _read_saturno_component_versions() -> dict[str, str]:
+    try:
+        if SATURNO_STATE_FILE.is_file():
+            data = json.loads(SATURNO_STATE_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {str(k): str(v) for k, v in data.items()}
+    except Exception:
+        pass
+    base = read_saturno_local_version()
+    return {cid: base for cid, _, _, _ in SATURNO_COMPONENTS}
+
+
+def _write_saturno_component_version(comp_id: str, version: str) -> None:
+    vers = _read_saturno_component_versions()
+    vers[comp_id] = version
+    SATURNO_LOCAL_DIR.mkdir(parents=True, exist_ok=True)
+    SATURNO_STATE_FILE.write_text(json.dumps(vers, indent=2) + "\n", encoding="utf-8")
+
+
+def list_component_backups(comp_id: str) -> list[Path]:
+    d = SATURNO_BACKUPS_DIR / comp_id
+    if not d.is_dir():
+        return []
+    return sorted([p for p in d.iterdir() if p.is_dir()], reverse=True)
+
+
+def _merge_tree_safe(src: Path, dst: Path) -> None:
+    dst.mkdir(parents=True, exist_ok=True)
+    for root_s, _dirs_s, files_s in os.walk(src):
+        rel = Path(root_s).relative_to(src)
+        dst_dir = dst / rel
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        for fname in files_s:
+            src_f = Path(root_s) / fname
+            dst_f = dst_dir / fname
+            if dst_f.is_symlink() or dst_f.exists():
+                try:
+                    dst_f.unlink()
+                except IsADirectoryError:
+                    shutil.rmtree(dst_f)
+            if src_f.is_symlink():
+                dst_f.symlink_to(os.readlink(src_f))
+            else:
+                shutil.copy2(src_f, dst_f)
+
+
+def _atomic_install_file(src: Path, dst: Path, executable: bool = True) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp_dst = dst.parent / f".{dst.name}.new"
+    shutil.copy2(src, tmp_dst)
+    if executable:
+        tmp_dst.chmod(tmp_dst.stat().st_mode | 0o111)
+    os.replace(tmp_dst, dst)
+
+
+def _backup_component(comp_id: str) -> Path | None:
+    """Create a timestamped snapshot of a single component (keep last 5) for instant rollback."""
+    ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    snap = SATURNO_BACKUPS_DIR / comp_id / ts
+    local_bin = Path.home() / ".local" / "bin"
+    created = False
+
+    if comp_id == "settings":
+        src = SATURNO_LOCAL_DIR / "saturno-settings"
+        if src.is_dir():
+            _merge_tree_safe(src, snap / "saturno-settings")
+            created = True
+    elif comp_id == "ags":
+        src = Path.home() / ".config" / "ags"
+        if src.is_dir():
+            _merge_tree_safe(src, snap / "ags")
+            created = True
+    elif comp_id == "widgets":
+        for bname in ("turing-widgets", "turing-desktop-menu"):
+            p = local_bin / bname
+            if p.is_file():
+                snap.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(p, snap / bname)
+                created = True
+    elif comp_id == "wallpapers":
+        for bname in ("mpvpaper-daemon", "mpvpaper-ctl", "saturno-wall-gpu"):
+            p = local_bin / bname
+            if p.is_file():
+                snap.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(p, snap / bname)
+                created = True
+    elif comp_id == "plugins":
+        pdir = SATURNO_LOCAL_DIR / "plugins"
+        src_dirs = [pdir, Path("/etc/turing-plugins")]
+        for so_name in ("libhyprbars.so", "libliquidglass.so", "libdockfx.so"):
+            for sd in src_dirs:
+                p = sd / so_name
+                if p.is_file():
+                    snap.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(p, snap / so_name)
+                    created = True
+                    break
+
+    if not created:
+        if snap.exists():
+            shutil.rmtree(snap, ignore_errors=True)
+        return None
+
+    # Save version metadata and prune older snapshots (keep last 5)
+    cur_ver = _read_saturno_component_versions().get(comp_id, read_saturno_local_version())
+    (snap / ".version").write_text(cur_ver + "\n", encoding="utf-8")
+    all_snaps = list_component_backups(comp_id)
+    for old in all_snaps[5:]:
+        shutil.rmtree(old, ignore_errors=True)
+    return snap
+
+
+def _reload_component(comp_id: str) -> None:
+    local_bin = Path.home() / ".local" / "bin"
+    if comp_id == "ags":
+        subprocess.run(["pkill", "-x", "ags"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        if shutil.which("ags"):
+            subprocess.Popen(["ags"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif comp_id == "widgets":
+        subprocess.run(["pkill", "-x", "turing-widgets"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        tw = local_bin / "turing-widgets"
+        if tw.is_file():
+            subprocess.Popen([str(tw)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["pkill", "-x", "turing-desktop-menu"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        dm = local_bin / "turing-desktop-menu"
+        if dm.is_file():
+            subprocess.Popen([str(dm)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif comp_id == "wallpapers":
+        mpv = local_bin / "mpvpaper-daemon"
+        if mpv.is_file():
+            subprocess.run(["pkill", "-x", "mpvpaper-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            subprocess.Popen([str(mpv), "daemon"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif comp_id == "plugins":
+        plugins_dst = SATURNO_LOCAL_DIR / "plugins"
+        symlink_map = {
+            "libhyprbars.so": Path.home() / "hyprbars-custom" / "build" / "libhyprbars.so",
+            "libliquidglass.so": Path.home() / ".config" / "ags" / "plugins" / "liquidglass" / "build" / "libliquidglass.so",
+            "libdockfx.so": Path.home() / ".config" / "ags" / "plugins" / "dockfx" / "build" / "libdockfx.so",
+        }
+        for so_name, link_path in symlink_map.items():
+            dst_so = plugins_dst / so_name
+            if not dst_so.is_file():
+                continue
+            link_path.parent.mkdir(parents=True, exist_ok=True)
+            if link_path.is_symlink() or link_path.exists():
+                link_path.unlink()
+            link_path.symlink_to(dst_so)
+            if shutil.which("hyprctl"):
+                subprocess.run(["hyprctl", "plugin", "unload", str(dst_so)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                subprocess.run(["hyprctl", "plugin", "load", str(dst_so)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def rollback_saturno_component(comp_id: str) -> tuple[bool, str]:
+    """Restore the most recent snapshot of a single Saturno component."""
+    snaps = list_component_backups(comp_id)
+    if not snaps:
+        return (False, "No hay respaldos previos para este componente.")
+    latest = snaps[0]
+    local_bin = Path.home() / ".local" / "bin"
+    try:
+        prev_ver = (latest / ".version").read_text(encoding="utf-8").strip() if (latest / ".version").is_file() else read_saturno_local_version()
+        if comp_id == "settings" and (latest / "saturno-settings").is_dir():
+            dst = SATURNO_LOCAL_DIR / "saturno-settings"
+            if dst.exists():
+                shutil.rmtree(dst)
+            _merge_tree_safe(latest / "saturno-settings", dst)
+        elif comp_id == "ags" and (latest / "ags").is_dir():
+            ags_dst = Path.home() / ".config" / "ags"
+            pos_file = ags_dst / "positions.json"
+            saved_pos = pos_file.read_bytes() if pos_file.is_file() else None
+            _merge_tree_safe(latest / "ags", ags_dst)
+            if saved_pos is not None:
+                pos_file.write_bytes(saved_pos)
+        elif comp_id in ("widgets", "wallpapers"):
+            for f in latest.iterdir():
+                if f.is_file() and f.name != ".version":
+                    _atomic_install_file(f, local_bin / f.name, executable=True)
+        elif comp_id == "plugins":
+            plugins_dst = SATURNO_LOCAL_DIR / "plugins"
+            plugins_dst.mkdir(parents=True, exist_ok=True)
+            for f in latest.glob("*.so"):
+                _atomic_install_file(f, plugins_dst / f.name, executable=False)
+
+        _write_saturno_component_version(comp_id, prev_ver)
+        shutil.rmtree(latest, ignore_errors=True)
+        _reload_component(comp_id)
+        return (True, f"Restaurado a respaldo previo (v{prev_ver}).")
+    except Exception as exc:
+        return (False, f"Error en rollback: {exc}")
+
+
+def apply_saturno_component_update(comp_id: str, info: dict[str, str]) -> tuple[bool, str]:
+    """Update a single Saturno component (or 'all') with automatic pre-update backup."""
+    targets = [cid for cid, _, _, _ in SATURNO_COMPONENTS] if comp_id == "all" else [comp_id]
+    needs_src = any(t in ("settings", "ags") for t in targets)
+    needs_bin = any(t in ("widgets", "wallpapers", "plugins") for t in targets)
+    tarball_url = info.get("tarball_url") or f"https://github.com/{SATURNO_GH_REPO}/archive/refs/heads/main.tar.gz"
+    bin_url = info.get("bin_url") or ""
+    remote_ver = info.get("remote") or read_saturno_local_version()
+    headers = {"User-Agent": "Turing-Saturno-Updater/1.0"}
+
+    if needs_bin and not bin_url:
+        return (False, "El release actual en GitHub no incluye binarios adjuntos.")
+
+    try:
+        for t in targets:
+            _backup_component(t)
+
+        with tempfile.TemporaryDirectory(prefix="saturno-upd-") as tmp:
+            tmp_path = Path(tmp)
+            if needs_src:
+                src_tar = tmp_path / "saturno-src.tar.gz"
+                req = urllib.request.Request(tarball_url, headers=headers)
+                with urllib.request.urlopen(req, timeout=30) as resp, open(src_tar, "wb") as out_f:
+                    shutil.copyfileobj(resp, out_f)
+                extract_dir = tmp_path / "src"
+                extract_dir.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(src_tar, "r:gz") as tf:
+                    try:
+                        tf.extractall(extract_dir, filter="fully_trusted")
+                    except TypeError:
+                        tf.extractall(extract_dir)
+                roots = [p for p in extract_dir.iterdir() if p.is_dir()]
+                repo_root = roots[0] if roots else extract_dir
+
+                if "settings" in targets and (repo_root / "saturno-settings" / "saturno_settings").is_dir():
+                    dst = SATURNO_LOCAL_DIR / "saturno-settings"
+                    if dst.exists():
+                        shutil.rmtree(dst)
+                    _merge_tree_safe(repo_root / "saturno-settings", dst)
+                    _write_saturno_component_version("settings", remote_ver)
+
+                if "ags" in targets and (repo_root / "ags").is_dir():
+                    ags_dst = Path.home() / ".config" / "ags"
+                    pos_file = ags_dst / "positions.json"
+                    saved_pos = pos_file.read_bytes() if pos_file.is_file() else None
+                    _merge_tree_safe(repo_root / "ags", ags_dst)
+                    if saved_pos is not None:
+                        pos_file.write_bytes(saved_pos)
+                    _write_saturno_component_version("ags", remote_ver)
+
+            if needs_bin and bin_url:
+                bin_tar = tmp_path / "saturno-bin.tar.gz"
+                breq = urllib.request.Request(bin_url, headers=headers)
+                with urllib.request.urlopen(breq, timeout=45) as resp, open(bin_tar, "wb") as out_f:
+                    shutil.copyfileobj(resp, out_f)
+                bin_stage = tmp_path / "bin_stage"
+                bin_stage.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(bin_tar, "r:gz") as tf:
+                    try:
+                        tf.extractall(bin_stage, filter="fully_trusted")
+                    except TypeError:
+                        tf.extractall(bin_stage)
+
+                local_bin = Path.home() / ".local" / "bin"
+                if "widgets" in targets:
+                    for bname in ("turing-widgets", "turing-desktop-menu"):
+                        f = bin_stage / bname
+                        if f.is_file():
+                            _atomic_install_file(f, local_bin / bname, executable=True)
+                    _write_saturno_component_version("widgets", remote_ver)
+
+                if "wallpapers" in targets:
+                    for bname in ("mpvpaper-daemon", "mpvpaper-ctl", "saturno-wall-gpu"):
+                        f = bin_stage / bname
+                        if f.is_file():
+                            _atomic_install_file(f, local_bin / bname, executable=True)
+                    _write_saturno_component_version("wallpapers", remote_ver)
+
+                if "plugins" in targets and (bin_stage / "plugins").is_dir():
+                    plugins_dst = SATURNO_LOCAL_DIR / "plugins"
+                    plugins_dst.mkdir(parents=True, exist_ok=True)
+                    for so_f in (bin_stage / "plugins").glob("*.so"):
+                        _atomic_install_file(so_f, plugins_dst / so_f.name, executable=False)
+                    _write_saturno_component_version("plugins", remote_ver)
+
+            SATURNO_LOCAL_DIR.mkdir(parents=True, exist_ok=True)
+            SATURNO_VERSION_FILE.write_text(f"{remote_ver}\n", encoding="utf-8")
+
+        for t in targets:
+            _reload_component(t)
+        return (True, f"Actualizado a v{remote_ver} (respaldo guardado).")
+    except Exception as exc:
+        return (False, f"Error: {exc}")
 
 
 def read_saturno_local_version() -> str:
@@ -660,30 +956,59 @@ class UpdatesModule(SettingsModule):
         kernel_group.add(self._reboot_row)
         page.add(kernel_group)
 
-        # 3. Saturno Desktop
-        sat_group = Adw.PreferencesGroup(title="Saturno")
+        # 3. Saturno Desktop (componentes independientes con Rollback propio)
+        sat_group = Adw.PreferencesGroup(title="Saturno · Hyprland 0.52.2")
         self._saturno_latest_info: dict[str, str] = {}
         self._saturno_row = Adw.ActionRow(
             title=f"Saturno Desktop v{read_saturno_local_version()}",
-            subtitle="Hyprland 0.52.2 · Comprobando...",
+            subtitle="Comprobando...",
         )
-        self._saturno_row.add_prefix(Gtk.Image.new_from_icon_name("view-grid-symbolic"))
+        self._saturno_row.add_prefix(Gtk.Image.new_from_icon_name("software-update-available-symbolic"))
 
         sat_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
         self._saturno_check_btn = Gtk.Button(label="Buscar")
         self._saturno_check_btn.add_css_class("pill")
         self._saturno_check_btn.connect("clicked", lambda *_: self._check_saturno_async())
 
-        self._saturno_update_btn = Gtk.Button(label="Actualizar")
+        self._saturno_update_btn = Gtk.Button(label="Actualizar todo")
         self._saturno_update_btn.add_css_class("suggested-action")
         self._saturno_update_btn.add_css_class("pill")
         self._saturno_update_btn.set_sensitive(False)
-        self._saturno_update_btn.connect("clicked", lambda *_: self._run_saturno_update_async())
+        self._saturno_update_btn.connect("clicked", lambda *_: self._run_saturno_component_async("all"))
 
         sat_btns.append(self._saturno_check_btn)
         sat_btns.append(self._saturno_update_btn)
         self._saturno_row.add_suffix(sat_btns)
         sat_group.add(self._saturno_row)
+
+        self._saturno_comp_rows: dict[str, Adw.ActionRow] = {}
+        self._saturno_comp_upd_btns: dict[str, Gtk.Button] = {}
+        self._saturno_comp_rb_btns: dict[str, Gtk.Button] = {}
+
+        for cid, cname, cdesc, cicon in SATURNO_COMPONENTS:
+            crow = Adw.ActionRow(title=cname, subtitle=cdesc)
+            crow.add_prefix(Gtk.Image.new_from_icon_name(cicon))
+            cbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
+
+            cupd = Gtk.Button(label="Actualizar")
+            cupd.add_css_class("pill")
+            cupd.set_sensitive(False)
+            cupd.connect("clicked", lambda *_a, comp=cid: self._run_saturno_component_async(comp))
+
+            crb = Gtk.Button(label="Rollback")
+            crb.add_css_class("pill")
+            crb.set_sensitive(bool(list_component_backups(cid)))
+            crb.connect("clicked", lambda *_a, comp=cid, lbl=cname: self._confirm_saturno_rollback(comp, lbl))
+
+            cbox.append(cupd)
+            cbox.append(crb)
+            crow.add_suffix(cbox)
+            sat_group.add(crow)
+            self._saturno_comp_rows[cid] = crow
+            self._saturno_comp_upd_btns[cid] = cupd
+            self._saturno_comp_rb_btns[cid] = crb
+
+        self._refresh_saturno_component_rows()
         page.add(sat_group)
 
         # 4. Aplicaciones (Flatpak)
@@ -771,9 +1096,28 @@ class UpdatesModule(SettingsModule):
         self.refresh(check_remote=True)
         return page
 
+    def _refresh_saturno_component_rows(self) -> None:
+        vers = _read_saturno_component_versions()
+        remote_v = self._saturno_latest_info.get("remote") or ""
+        ok_remote = self._saturno_latest_info.get("ok") == "1" and bool(remote_v)
+        for cid, _cname, cdesc, _cicon in SATURNO_COMPONENTS:
+            cur = vers.get(cid, read_saturno_local_version())
+            snaps = len(list_component_backups(cid))
+            snap_txt = f" · {snaps} respaldo{'s' if snaps != 1 else ''}" if snaps else ""
+            row = self._saturno_comp_rows.get(cid)
+            if row is not None:
+                row.set_subtitle(f"{cdesc} · v{cur}{snap_txt}")
+            ubtn = self._saturno_comp_upd_btns.get(cid)
+            if ubtn is not None:
+                ubtn.set_sensitive(ok_remote)
+                ubtn.set_label(f"v{remote_v}" if (ok_remote and remote_v != cur) else "Actualizar")
+            rbtn = self._saturno_comp_rb_btns.get(cid)
+            if rbtn is not None:
+                rbtn.set_sensitive(snaps > 0)
+
     def _check_saturno_async(self) -> None:
         if self._saturno_row is not None:
-            self._saturno_row.set_subtitle("Consultando github.com/AumikuZan/saturno-desktop...")
+            self._saturno_row.set_subtitle("Consultando GitHub...")
         if self._saturno_check_btn is not None:
             self._saturno_check_btn.set_sensitive(False)
 
@@ -788,47 +1132,74 @@ class UpdatesModule(SettingsModule):
                 if self._saturno_row is not None:
                     self._saturno_row.set_title(f"Saturno Desktop v{local_v}")
                     if rem_v != local_v:
-                        self._saturno_row.set_subtitle(f"Hyprland 0.52.2 · Disponible v{rem_v}")
+                        self._saturno_row.set_subtitle(f"Disponible v{rem_v}")
                     else:
-                        self._saturno_row.set_subtitle(f"Hyprland 0.52.2 · Al día (v{rem_v})")
+                        self._saturno_row.set_subtitle(f"Al día (v{rem_v})")
                 if self._saturno_update_btn is not None:
                     self._saturno_update_btn.set_sensitive(True)
                     self._saturno_update_btn.set_label(
-                        f"Actualizar a v{rem_v}" if rem_v != local_v else "Reinstalar"
+                        f"Actualizar todo (v{rem_v})" if rem_v != local_v else "Reinstalar todo"
                     )
             else:
                 if self._saturno_row is not None:
-                    self._saturno_row.set_subtitle(
-                        f"Repo github.com/{SATURNO_GH_REPO} pendiente de publicar o sin conexión"
-                    )
+                    self._saturno_row.set_subtitle("Sin conexión o repositorio no disponible")
                 if self._saturno_update_btn is not None:
                     self._saturno_update_btn.set_sensitive(False)
+            self._refresh_saturno_component_rows()
 
         run_bg_async(check_saturno_github_latest, _done)
 
-    def _run_saturno_update_async(self) -> None:
-        if self._saturno_update_btn is not None:
-            self._saturno_update_btn.set_sensitive(False)
+    def _set_saturno_buttons_sensitive(self, enabled: bool) -> None:
         if self._saturno_check_btn is not None:
-            self._saturno_check_btn.set_sensitive(False)
-        if self._saturno_row is not None:
-            self._saturno_row.set_subtitle("Descargando e inyectando Saturno en caliente...")
+            self._saturno_check_btn.set_sensitive(enabled)
+        if self._saturno_update_btn is not None:
+            self._saturno_update_btn.set_sensitive(enabled)
+        for btn in self._saturno_comp_upd_btns.values():
+            btn.set_sensitive(enabled)
+        for cid, btn in self._saturno_comp_rb_btns.items():
+            btn.set_sensitive(enabled and bool(list_component_backups(cid)))
 
+    def _run_saturno_component_async(self, comp_id: str) -> None:
+        self._set_saturno_buttons_sensitive(False)
+        target_row = self._saturno_row if comp_id == "all" else self._saturno_comp_rows.get(comp_id)
+        if target_row is not None:
+            target_row.set_subtitle("Respaldando y actualizando...")
         info = dict(self._saturno_latest_info)
 
         def _done(res: tuple[bool, str] | None, err: Exception | None) -> None:
-            if self._saturno_check_btn is not None:
-                self._saturno_check_btn.set_sensitive(True)
-            if self._saturno_update_btn is not None:
-                self._saturno_update_btn.set_sensitive(True)
             ok, msg = res if res else (False, str(err or "Error desconocido"))
-            if self._saturno_row is not None:
-                self._saturno_row.set_title(f"Saturno Desktop v{read_saturno_local_version()}")
-                self._saturno_row.set_subtitle(msg)
-            if ok:
+            self._set_saturno_buttons_sensitive(True)
+            self._refresh_saturno_component_rows()
+            if target_row is not None:
+                target_row.set_subtitle(msg)
+            if ok and comp_id == "all":
                 self._check_saturno_async()
 
-        run_bg_async(lambda: apply_saturno_update(info), _done)
+        run_bg_async(lambda: apply_saturno_component_update(comp_id, info), _done)
+
+    def _confirm_saturno_rollback(self, comp_id: str, label: str) -> None:
+        self._confirm_action(
+            heading=f"¿Revertir {label}?",
+            body=f"Se restaurará el respaldo anterior de {label} sin modificar el resto de Saturno ni NixOS.",
+            confirm_label="Revertir",
+            destructive=True,
+            on_confirm=lambda: self._run_saturno_rollback_async(comp_id),
+        )
+
+    def _run_saturno_rollback_async(self, comp_id: str) -> None:
+        self._set_saturno_buttons_sensitive(False)
+        row = self._saturno_comp_rows.get(comp_id)
+        if row is not None:
+            row.set_subtitle("Restaurando respaldo...")
+
+        def _done(res: tuple[bool, str] | None, err: Exception | None) -> None:
+            _ok, msg = res if res else (False, str(err or "Error"))
+            self._set_saturno_buttons_sensitive(True)
+            self._refresh_saturno_component_rows()
+            if row is not None:
+                row.set_subtitle(msg)
+
+        run_bg_async(lambda: rollback_saturno_component(comp_id), _done)
 
     # ── Native Adwaita dialogs & in-app execution ─────────────────────────
 
