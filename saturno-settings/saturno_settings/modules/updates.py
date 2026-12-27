@@ -141,7 +141,7 @@ def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
                     shutil.rmtree(dst_settings)
                 shutil.copytree(new_settings, dst_settings, symlinks=True)
 
-            # 2. Update ~/.config/ags while preserving user's positions.json
+            # 2. Update ~/.config/ags while preserving user's positions.json (symlink-safe merge)
             new_ags = repo_root / "ags"
             if new_ags.is_dir():
                 ags_dst = Path.home() / ".config" / "ags"
@@ -150,7 +150,22 @@ def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
                 pos_file = ags_dst / "positions.json"
                 if pos_file.is_file():
                     saved_pos = pos_file.read_bytes()
-                shutil.copytree(new_ags, ags_dst, dirs_exist_ok=True, symlinks=True)
+                for root_s, dirs_s, files_s in os.walk(new_ags):
+                    rel = Path(root_s).relative_to(new_ags)
+                    dst_dir = ags_dst / rel
+                    dst_dir.mkdir(parents=True, exist_ok=True)
+                    for fname in files_s:
+                        src_f = Path(root_s) / fname
+                        dst_f = dst_dir / fname
+                        if dst_f.is_symlink() or dst_f.exists():
+                            try:
+                                dst_f.unlink()
+                            except IsADirectoryError:
+                                shutil.rmtree(dst_f)
+                        if src_f.is_symlink():
+                            dst_f.symlink_to(os.readlink(src_f))
+                        else:
+                            shutil.copy2(src_f, dst_f)
                 if saved_pos is not None:
                     pos_file.write_bytes(saved_pos)
 
