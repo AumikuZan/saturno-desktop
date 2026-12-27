@@ -46,6 +46,53 @@ SATURNO_STATE_FILE = SATURNO_LOCAL_DIR / "components.json"
 SATURNO_VERSION_FILE = SATURNO_LOCAL_DIR / "VERSION"
 SATURNO_DEFAULT_VERSION = "1.0.0"
 
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+APP_LOGOS_DIR = ASSETS_DIR / "apps"
+
+SYSTEM_APPS_CATALOG: list[tuple[str, str, str, str, str]] = [
+    # (label, logo_file, fallback_icon, check_type, check_target)
+    ("Kitty", "kitty.svg", "utilities-terminal-symbolic", "bin", "kitty"),
+    ("Firefox", "firefox.svg", "web-browser-symbolic", "bin", "firefox"),
+    ("Brave", "brave.svg", "web-browser-symbolic", "bin", "brave"),
+    ("Chromium", "chromium.svg", "web-browser-symbolic", "bin", "chromium"),
+    ("LibreWolf", "librewolf.svg", "web-browser-symbolic", "bin", "librewolf"),
+    ("Dolphin", "dolphin.svg", "system-file-manager-symbolic", "bin", "dolphin"),
+    ("Proton (.exe)", "proton.svg", "application-x-executable-symbolic", "bin", "proton-run"),
+    ("Waydroid (.apk)", "waydroid.svg", "phone-symbolic", "bin", "waydroid"),
+    ("Packet (Quick Share)", "packet.svg", "network-transmit-receive-symbolic", "flatpak", "io.github.nozwock.Packet"),
+    ("Blender", "blender.svg", "applications-graphics-symbolic", "bin", "blender"),
+    ("ArtCraft Launcher", "artcraft-launcher.png", "applications-multimedia-symbolic", "flatpak", "ai.storyteller.artcraft-launcher"),
+    ("ArtCraft Studio", "artcraft-studio.png", "camera-photo-symbolic", "flatpak", "ai.artcraft.app"),
+    ("FFmpeg", "ffmpeg.svg", "video-x-generic-symbolic", "bin", "ffmpeg"),
+]
+
+
+def _make_logo_image(logo_file: str, fallback_icon: str, size: int = 24) -> Gtk.Image:
+    p = APP_LOGOS_DIR / logo_file
+    if not p.is_file():
+        p = ASSETS_DIR / logo_file
+    if p.is_file():
+        img = Gtk.Image.new_from_file(str(p))
+        img.set_pixel_size(size)
+        return img
+    return Gtk.Image(icon_name=fallback_icon, pixel_size=size)
+
+
+def detect_installed_system_apps() -> list[tuple[str, str, str, str]]:
+    """Return list of (label, logo_file, fallback_icon, source_tag) for installed system apps."""
+    flatpak_ids: set[str] = set()
+    if nix_which("flatpak"):
+        ok, out, _ = run_cmd(["flatpak", "list", "--app", "--columns=application"], timeout=4.0)
+        if ok:
+            flatpak_ids = {line.strip() for line in out.splitlines() if line.strip()}
+    found: list[tuple[str, str, str, str]] = []
+    for label, logo, fallback, kind, target in SYSTEM_APPS_CATALOG:
+        if kind == "bin" and (nix_which(target) is not None or shutil.which(target) is not None):
+            found.append((label, logo, fallback, "Sistema"))
+        elif kind == "flatpak" and target in flatpak_ids:
+            found.append((label, logo, fallback, "Flatpak"))
+    return found
+
 SATURNO_COMPONENTS: list[tuple[str, str, str, str]] = [
     ("settings", "Ajustes y paneles", "saturno-settings (GTK4)", "preferences-system-symbolic"),
     ("ags", "Barras y Dock", "AGS v1 (conserva positions.json)", "view-grid-symbolic"),
@@ -739,11 +786,11 @@ def _verify_sudo_password(password: str) -> bool:
 class UpdatesModule(SettingsModule):
     meta = ModuleMeta(
         id="updates",
-        title="Actualizaciones del sistema",
-        subtitle_default="Sistema, kernel, Flatpak y generaciones",
+        title="Actualizaciones",
+        subtitle_default="Sistema, kernel, Saturno y apps",
         icon_name="software-update-available-symbolic",
         badge_style="primary",
-        aliases=("update", "updates", "actualizaciones", "actualizar", "upgrade", "nixos", "flatpak"),
+        aliases=("update", "updates", "actualizaciones", "actualizar", "upgrade", "nixos", "flatpak", "saturno", "kernel"),
         section="sistema",
         order=10,
     )
@@ -867,14 +914,14 @@ class UpdatesModule(SettingsModule):
         self._progress_group.set_visible(False)
         page.add(self._progress_group)
 
-        # 1. Sistema (paquetes base de NixOS, sin tocar kernel ni Flatpak)
+        # 1. Sistema (Turing Linux + Kernel + Aplicaciones del sistema)
         self._status_group = Adw.PreferencesGroup(title="Sistema")
 
         self._status_row = Adw.ActionRow(
             title="Comprobando...",
-            subtitle="NixOS Flake",
+            subtitle="Turing Linux · NixOS",
         )
-        self._status_row.add_prefix(Gtk.Image.new_from_icon_name("software-update-available-symbolic"))
+        self._status_row.add_prefix(_make_logo_image("turing-linux.svg", "software-update-available-symbolic", 26))
         sys_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
         self._check_btn = Gtk.Button(label="Buscar")
         self._check_btn.add_css_class("pill")
@@ -903,13 +950,9 @@ class UpdatesModule(SettingsModule):
         sys_btns.append(sys_upd_btn)
         self._status_row.add_suffix(sys_btns)
         self._status_group.add(self._status_row)
-        page.add(self._status_group)
-
-        # 2. Kernel (independiente)
-        kernel_group = Adw.PreferencesGroup(title="Kernel")
 
         self._system_row = Adw.ActionRow(
-            title=f"Linux {platform.release()}",
+            title=f"Kernel · Linux {platform.release()}",
             subtitle="CachyOS BORE",
         )
         self._system_row.add_prefix(Gtk.Image.new_from_icon_name("computer-symbolic"))
@@ -917,7 +960,7 @@ class UpdatesModule(SettingsModule):
         kern_upd_btn.add_css_class("pill")
         kern_upd_btn.connect("clicked", lambda *_: self._confirm_action(
             heading="¿Actualizar kernel?",
-            body="Se actualizará nix-cachyos-kernel y se aplicará la nueva generación. Requiere reinicio.",
+            body="Actualiza nix-cachyos-kernel y aplica la generación. Requiere reinicio.",
             confirm_label="Actualizar",
             destructive=False,
             on_confirm=lambda: self._start_job(
@@ -938,11 +981,11 @@ class UpdatesModule(SettingsModule):
         ))
         self._static_action_buttons.append(kern_upd_btn)
         self._system_row.add_suffix(kern_upd_btn)
-        kernel_group.add(self._system_row)
+        self._status_group.add(self._system_row)
 
         self._reboot_row = Adw.ActionRow(
             title="Reinicio pendiente",
-            subtitle="Nuevo kernel listo para arrancar",
+            subtitle="Nuevo kernel listo",
         )
         self._reboot_row.add_prefix(Gtk.Image.new_from_icon_name("system-reboot-symbolic"))
         reboot_btn = Gtk.Button(label="Reiniciar", valign=Gtk.Align.CENTER)
@@ -952,17 +995,41 @@ class UpdatesModule(SettingsModule):
         self._reboot_row.add_suffix(reboot_btn)
         self._reboot_row.set_visible(False)
         self._static_action_buttons.append(reboot_btn)
-        kernel_group.add(self._reboot_row)
-        page.add(kernel_group)
+        self._status_group.add(self._reboot_row)
 
-        # 3. Saturno Desktop (componentes independientes con Rollback propio)
+        # Submenú desplegable con las apps instaladas del sistema y sus logos reales + actualizar Flatpak
+        self._sys_apps_expander = Adw.ExpanderRow(
+            title="Aplicaciones",
+            subtitle="Detectando apps instaladas...",
+            expanded=False,
+        )
+        self._sys_apps_expander.add_prefix(Gtk.Image.new_from_icon_name("view-app-grid-symbolic"))
+        apps_upd_btn = Gtk.Button(label="Actualizar", valign=Gtk.Align.CENTER)
+        apps_upd_btn.add_css_class("pill")
+        apps_upd_btn.connect("clicked", lambda *_: self._start_job(
+            "Actualizando aplicaciones Flatpak",
+            [
+                UpdateStep(
+                    "Actualizando Flatpak",
+                    ["flatpak", "update", "-y", "--noninteractive"],
+                    needs_sudo=False,
+                ),
+            ],
+        ))
+        self._static_action_buttons.append(apps_upd_btn)
+        self._sys_apps_expander.add_suffix(apps_upd_btn)
+        self._sys_app_rows: list[Gtk.Widget] = []
+        self._status_group.add(self._sys_apps_expander)
+        page.add(self._status_group)
+
+        # 2. Saturno Desktop (componentes independientes con Rollback propio)
         sat_group = Adw.PreferencesGroup(title="Saturno · Hyprland 0.52.2")
         self._saturno_latest_info: dict[str, str] = {}
         self._saturno_row = Adw.ActionRow(
             title=f"Saturno Desktop v{read_saturno_local_version()}",
             subtitle="Comprobando...",
         )
-        self._saturno_row.add_prefix(Gtk.Image.new_from_icon_name("software-update-available-symbolic"))
+        self._saturno_row.add_prefix(_make_logo_image("saturno.svg", "view-grid-symbolic", 24))
 
         sat_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
         self._saturno_check_btn = Gtk.Button(label="Buscar")
@@ -1010,32 +1077,8 @@ class UpdatesModule(SettingsModule):
         self._refresh_saturno_component_rows()
         page.add(sat_group)
 
-        # 4. Aplicaciones (Flatpak)
-        apps_group = Adw.PreferencesGroup(title="Aplicaciones")
-        apps_row = Adw.ActionRow(
-            title="Aplicaciones Flatpak",
-            subtitle="Packet, ArtCraft y apps de usuario",
-        )
-        apps_row.add_prefix(Gtk.Image.new_from_icon_name("system-software-install-symbolic"))
-        apps_upd_btn = Gtk.Button(label="Actualizar", valign=Gtk.Align.CENTER)
-        apps_upd_btn.add_css_class("pill")
-        apps_upd_btn.connect("clicked", lambda *_: self._start_job(
-            "Actualizando aplicaciones Flatpak",
-            [
-                UpdateStep(
-                    "Actualizando paquetes Flatpak",
-                    ["flatpak", "update", "-y"],
-                    needs_sudo=False,
-                ),
-            ],
-        ))
-        self._static_action_buttons.append(apps_upd_btn)
-        apps_row.add_suffix(apps_upd_btn)
-        apps_group.add(apps_row)
-        page.add(apps_group)
-
-        # 5. Componentes del Flake
-        self._inputs_group = Adw.PreferencesGroup(title="Componentes del Flake")
+        # 3. Flake
+        self._inputs_group = Adw.PreferencesGroup(title="Flake")
         page.add(self._inputs_group)
 
         # 6. Mantenimiento
@@ -1613,6 +1656,7 @@ class UpdatesModule(SettingsModule):
             "flatpak_installed": flatpak_installed,
             "flatpak_checked": flatpak_checked,
             "flatpak_updates": flatpak_updates,
+            "system_apps": detect_installed_system_apps(),
         }
 
     def refresh(self, check_remote: bool = True, force: bool = False) -> None:
@@ -1646,9 +1690,10 @@ class UpdatesModule(SettingsModule):
         if total_items == 0:
             return
 
-        # Re-order so available updates appear immediately under _status_row (above _system_row)
-        if self._system_row is not None:
-            self._status_group.remove(self._system_row)
+        # Re-order so available updates appear right below _status_row (above Kernel & Aplicaciones)
+        pinned_tail = [w for w in (self._system_row, self._reboot_row, self._sys_apps_expander) if w is not None]
+        for w in pinned_tail:
+            self._status_group.remove(w)
 
         if total_items > 1:
             all_steps: list[UpdateStep] = []
@@ -1736,8 +1781,8 @@ class UpdatesModule(SettingsModule):
             self._available_rows.append(fp_row)
             self._available_buttons.append(fp_btn)
 
-        if self._system_row is not None:
-            self._status_group.add(self._system_row)
+        for w in pinned_tail:
+            self._status_group.add(w)
 
     def _apply_state(self, data: dict | None, err: Exception | None) -> None:
         self._checking = False
@@ -1794,18 +1839,30 @@ class UpdatesModule(SettingsModule):
                 )
 
         if self._system_row:
-            self._system_row.set_title(f"Kernel activo: {kernel}")
+            self._system_row.set_title(f"Kernel · Linux {kernel}")
             sub_parts = [gen_txt]
             if total_gens > 0:
-                sub_parts.append(f"{total_gens} generaciones guardadas")
+                sub_parts.append(f"{total_gens} generaciones")
             self._system_row.set_subtitle(" · ".join(sub_parts))
+
+        if hasattr(self, "_sys_apps_expander") and self._sys_apps_expander is not None:
+            for r in self._sys_app_rows:
+                self._sys_apps_expander.remove(r)
+            self._sys_app_rows.clear()
+            sys_apps = data.get("system_apps") or []
+            self._sys_apps_expander.set_subtitle(f"{len(sys_apps)} instaladas · Flatpak y base")
+            for label, logo_file, fallback_icon, src_tag in sys_apps:
+                arow = Adw.ActionRow(title=label, subtitle=src_tag)
+                arow.add_prefix(_make_logo_image(logo_file, fallback_icon, 22))
+                self._sys_apps_expander.add_row(arow)
+                self._sys_app_rows.append(arow)
 
         if self._disk_row:
             if total_gb > 0:
-                self._disk_row.set_title(f"Disco raíz (/): {free_gb:.1f} GB libres de {total_gb:.1f} GB")
-                self._disk_row.set_subtitle(f"Usado: {used_gb:.1f} GB · {total_gens} generaciones en /nix/var/nix/profiles")
+                self._disk_row.set_title(f"Raíz (/): {free_gb:.1f} GB libres de {total_gb:.1f} GB")
+                self._disk_row.set_subtitle(f"Usado: {used_gb:.1f} GB · {total_gens} generaciones")
             else:
-                self._disk_row.set_subtitle(f"{total_gens} generaciones en /nix/var/nix/profiles")
+                self._disk_row.set_subtitle(f"{total_gens} generaciones")
 
         if self._inputs_group:
             for r in self._input_rows:
