@@ -202,9 +202,8 @@ def _reload_component(comp_id: str) -> None:
             if link_path.is_symlink() or link_path.exists():
                 link_path.unlink()
             link_path.symlink_to(dst_so)
-            if shutil.which("hyprctl"):
-                subprocess.run(["hyprctl", "plugin", "unload", str(dst_so)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-                subprocess.run(["hyprctl", "plugin", "load", str(dst_so)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        # Nota: no descargar/recargar plugins C++ en caliente en Hyprland 0.52.2 para evitar crashes;
+        # init_session.sh carga automáticamente los .so actualizados al reiniciar sesión.
 
 
 def rollback_saturno_component(comp_id: str) -> tuple[bool, str]:

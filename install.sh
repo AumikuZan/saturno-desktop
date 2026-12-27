@@ -41,12 +41,7 @@ if [ -f "$REPO_DIR/dist/saturno-bin-x86_64.tar.gz" ]; then
     ln -sfn "$SATURNO_DIR/plugins/libhyprbars.so" "$HOME/hyprbars-custom/build/libhyprbars.so"
     ln -sfn "$SATURNO_DIR/plugins/libliquidglass.so" "$HOME/.config/ags/plugins/liquidglass/build/libliquidglass.so"
     ln -sfn "$SATURNO_DIR/plugins/libdockfx.so" "$HOME/.config/ags/plugins/dockfx/build/libdockfx.so"
-    if command -v hyprctl >/dev/null 2>&1; then
-      for so in libhyprbars.so libliquidglass.so libdockfx.so; do
-        hyprctl plugin unload "$SATURNO_DIR/plugins/$so" >/dev/null 2>&1 || true
-        hyprctl plugin load "$SATURNO_DIR/plugins/$so" >/dev/null 2>&1 || true
-      done
-    fi
+    echo "[Saturno] Plugins actualizados (se activarán al reiniciar la sesión de Hyprland)."
   fi
   rm -rf "$TMP_BIN"
 fi
