@@ -572,15 +572,12 @@ class UpdatesModule(SettingsModule):
         self._progress_group.set_visible(False)
         page.add(self._progress_group)
 
-        # 1. Actualizaciones del sistema (paquetes base + Flatpak, sin cambiar kernel)
-        self._status_group = Adw.PreferencesGroup(
-            title="Actualizaciones del sistema",
-            description="Paquetes del sistema (Nixpkgs, Home Manager) y apps Flatpak sin alterar el kernel",
-        )
+        # 1. Sistema (paquetes base de NixOS, sin tocar kernel ni Flatpak)
+        self._status_group = Adw.PreferencesGroup(title="Sistema")
 
         self._status_row = Adw.ActionRow(
-            title="Comprobando actualizaciones...",
-            subtitle="Consultando NixOS Flake y Flatpak",
+            title="Comprobando...",
+            subtitle="NixOS Flake",
         )
         self._status_row.add_prefix(Gtk.Image.new_from_icon_name("software-update-available-symbolic"))
         sys_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
@@ -588,11 +585,11 @@ class UpdatesModule(SettingsModule):
         self._check_btn.add_css_class("pill")
         self._check_btn.connect("clicked", lambda *_: self.refresh(check_remote=True))
 
-        sys_upd_btn = Gtk.Button(label="Actualizar sistema")
+        sys_upd_btn = Gtk.Button(label="Actualizar")
         sys_upd_btn.add_css_class("suggested-action")
         sys_upd_btn.add_css_class("pill")
         sys_upd_btn.connect("clicked", lambda *_: self._start_job(
-            "Actualizando sistema base (sin modificar kernel)",
+            "Actualizando sistema",
             [
                 UpdateStep(
                     "Actualizando Nixpkgs y Home Manager",
@@ -600,15 +597,9 @@ class UpdatesModule(SettingsModule):
                     needs_sudo=True,
                 ),
                 UpdateStep(
-                    "Aplicando nueva generación del sistema",
+                    "Aplicando nueva generación",
                     ["nixos-rebuild", "switch", "--flake", FLAKE_TARGET],
                     needs_sudo=True,
-                ),
-                UpdateStep(
-                    "Actualizando aplicaciones Flatpak",
-                    ["flatpak", "update", "-y"],
-                    needs_sudo=False,
-                    optional=True,
                 ),
             ],
         ))
@@ -619,34 +610,31 @@ class UpdatesModule(SettingsModule):
         self._status_group.add(self._status_row)
         page.add(self._status_group)
 
-        # 1b. Actualizaciones de Kernel (independiente del resto del sistema)
-        kernel_group = Adw.PreferencesGroup(
-            title="Actualizaciones de Kernel",
-            description="Actualiza el kernel CachyOS BORE de forma independiente cuando lo decidas",
-        )
+        # 2. Kernel (independiente)
+        kernel_group = Adw.PreferencesGroup(title="Kernel")
 
         self._system_row = Adw.ActionRow(
-            title=f"Kernel activo: {platform.release()}",
-            subtitle="Consultando generación de NixOS...",
+            title=f"Linux {platform.release()}",
+            subtitle="CachyOS BORE",
         )
         self._system_row.add_prefix(Gtk.Image.new_from_icon_name("computer-symbolic"))
-        kern_upd_btn = Gtk.Button(label="Actualizar kernel", valign=Gtk.Align.CENTER)
+        kern_upd_btn = Gtk.Button(label="Actualizar", valign=Gtk.Align.CENTER)
         kern_upd_btn.add_css_class("pill")
         kern_upd_btn.connect("clicked", lambda *_: self._confirm_action(
-            heading="¿Actualizar el Kernel CachyOS BORE?",
-            body="Solo se actualizará el input nix-cachyos-kernel y se aplicará la generación. Requiere reiniciar para arrancar con el nuevo kernel.",
-            confirm_label="Actualizar kernel",
+            heading="¿Actualizar kernel?",
+            body="Se actualizará nix-cachyos-kernel y se aplicará la nueva generación. Requiere reinicio.",
+            confirm_label="Actualizar",
             destructive=False,
             on_confirm=lambda: self._start_job(
-                "Actualizando Kernel CachyOS (BORE)",
+                "Actualizando kernel",
                 [
                     UpdateStep(
-                        "Actualizando input nix-cachyos-kernel",
+                        "Actualizando nix-cachyos-kernel",
                         ["nix", "flake", "update", "nix-cachyos-kernel", "--flake", str(FLAKE_DIR)],
                         needs_sudo=True,
                     ),
                     UpdateStep(
-                        "Aplicando nuevo kernel",
+                        "Aplicando kernel",
                         ["nixos-rebuild", "switch", "--flake", FLAKE_TARGET],
                         needs_sudo=True,
                     ),
@@ -659,10 +647,10 @@ class UpdatesModule(SettingsModule):
 
         self._reboot_row = Adw.ActionRow(
             title="Reinicio pendiente",
-            subtitle="Hay un nuevo kernel instalado listo para arrancar",
+            subtitle="Nuevo kernel listo para arrancar",
         )
         self._reboot_row.add_prefix(Gtk.Image.new_from_icon_name("system-reboot-symbolic"))
-        reboot_btn = Gtk.Button(label="Reiniciar ahora", valign=Gtk.Align.CENTER)
+        reboot_btn = Gtk.Button(label="Reiniciar", valign=Gtk.Align.CENTER)
         reboot_btn.add_css_class("suggested-action")
         reboot_btn.add_css_class("pill")
         reboot_btn.connect("clicked", lambda *_: self._confirm_and_reboot())
@@ -672,24 +660,21 @@ class UpdatesModule(SettingsModule):
         kernel_group.add(self._reboot_row)
         page.add(kernel_group)
 
-        # 1c. Saturno Desktop (Actualización rápida desde GitHub sin compilar)
-        sat_group = Adw.PreferencesGroup(
-            title="Saturno Desktop (Hyprland 0.52.2)",
-            description=f"Actualiza interfaz, barras, Liquid Glass, hyprbars, DockFX y mpvpaper-daemon desde github.com/{SATURNO_GH_REPO}",
-        )
+        # 3. Saturno Desktop
+        sat_group = Adw.PreferencesGroup(title="Saturno")
         self._saturno_latest_info: dict[str, str] = {}
         self._saturno_row = Adw.ActionRow(
             title=f"Saturno Desktop v{read_saturno_local_version()}",
-            subtitle="Comprobando última versión en GitHub...",
+            subtitle="Hyprland 0.52.2 · Comprobando...",
         )
-        self._saturno_row.add_prefix(Gtk.Image.new_from_icon_name("software-update-available-symbolic"))
+        self._saturno_row.add_prefix(Gtk.Image.new_from_icon_name("view-grid-symbolic"))
 
         sat_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
         self._saturno_check_btn = Gtk.Button(label="Buscar")
         self._saturno_check_btn.add_css_class("pill")
         self._saturno_check_btn.connect("clicked", lambda *_: self._check_saturno_async())
 
-        self._saturno_update_btn = Gtk.Button(label="Actualizar Saturno")
+        self._saturno_update_btn = Gtk.Button(label="Actualizar")
         self._saturno_update_btn.add_css_class("suggested-action")
         self._saturno_update_btn.add_css_class("pill")
         self._saturno_update_btn.set_sensitive(False)
@@ -701,31 +686,49 @@ class UpdatesModule(SettingsModule):
         sat_group.add(self._saturno_row)
         page.add(sat_group)
 
-        # 2. Componentes del Flake
-        self._inputs_group = Adw.PreferencesGroup(
-            title="Componentes del Flake (/etc/nixos/flake.lock)",
-            description="Versiones fijadas actualmente en tu sistema",
+        # 4. Aplicaciones (Flatpak)
+        apps_group = Adw.PreferencesGroup(title="Aplicaciones")
+        apps_row = Adw.ActionRow(
+            title="Aplicaciones Flatpak",
+            subtitle="Packet, ArtCraft y apps de usuario",
         )
+        apps_row.add_prefix(Gtk.Image.new_from_icon_name("system-software-install-symbolic"))
+        apps_upd_btn = Gtk.Button(label="Actualizar", valign=Gtk.Align.CENTER)
+        apps_upd_btn.add_css_class("pill")
+        apps_upd_btn.connect("clicked", lambda *_: self._start_job(
+            "Actualizando aplicaciones Flatpak",
+            [
+                UpdateStep(
+                    "Actualizando paquetes Flatpak",
+                    ["flatpak", "update", "-y"],
+                    needs_sudo=False,
+                ),
+            ],
+        ))
+        self._static_action_buttons.append(apps_upd_btn)
+        apps_row.add_suffix(apps_upd_btn)
+        apps_group.add(apps_row)
+        page.add(apps_group)
+
+        # 5. Componentes del Flake
+        self._inputs_group = Adw.PreferencesGroup(title="Componentes del Flake")
         page.add(self._inputs_group)
 
-        # 3. Generaciones y mantenimiento
-        maint_group = Adw.PreferencesGroup(
-            title="Generaciones y espacio en disco",
-            description="Limpia generaciones antiguas o revierte si una actualización falla",
-        )
+        # 6. Mantenimiento
+        maint_group = Adw.PreferencesGroup(title="Mantenimiento")
 
         self._disk_row = Adw.ActionRow(
-            title="Espacio en raíz (/)",
-            subtitle="Calculando uso de disco y generaciones...",
+            title="Almacenamiento (/)",
+            subtitle="Calculando...",
         )
         self._disk_row.add_prefix(Gtk.Image.new_from_icon_name("drive-harddisk-symbolic"))
         gc_btn = Gtk.Button(label="Limpiar (>14d)", valign=Gtk.Align.CENTER)
         gc_btn.add_css_class("pill")
         gc_btn.connect("clicked", lambda *_: self._start_job(
-            "Limpiando generaciones antiguas (>14 días)",
+            "Limpiando generaciones (>14d)",
             [
                 UpdateStep(
-                    "Eliminando generaciones y paquetes huérfanos",
+                    "Eliminando generaciones antiguas",
                     ["nix-collect-garbage", "--delete-older-than", "14d"],
                     needs_sudo=True,
                 ),
@@ -736,8 +739,8 @@ class UpdatesModule(SettingsModule):
         maint_group.add(self._disk_row)
 
         rollback_row = Adw.ActionRow(
-            title="Volver a la generación anterior (Rollback)",
-            subtitle="Revierte el sistema inmediatamente al estado previo conocido",
+            title="Restaurar generación anterior",
+            subtitle="Revierte el sistema sin borrar archivos",
         )
         rollback_row.add_prefix(Gtk.Image.new_from_icon_name("edit-undo-symbolic"))
         rb_btn = Gtk.Button(label="Rollback", valign=Gtk.Align.CENTER)
@@ -785,13 +788,13 @@ class UpdatesModule(SettingsModule):
                 if self._saturno_row is not None:
                     self._saturno_row.set_title(f"Saturno Desktop v{local_v}")
                     if rem_v != local_v:
-                        self._saturno_row.set_subtitle(f"Nueva versión disponible: v{rem_v} (sin compilación)")
+                        self._saturno_row.set_subtitle(f"Hyprland 0.52.2 · Disponible v{rem_v}")
                     else:
-                        self._saturno_row.set_subtitle(f"Al día (v{rem_v} en GitHub) · puedes reinstalar si deseas")
+                        self._saturno_row.set_subtitle(f"Hyprland 0.52.2 · Al día (v{rem_v})")
                 if self._saturno_update_btn is not None:
                     self._saturno_update_btn.set_sensitive(True)
                     self._saturno_update_btn.set_label(
-                        f"Actualizar a v{rem_v}" if rem_v != local_v else "Reinstalar Saturno"
+                        f"Actualizar a v{rem_v}" if rem_v != local_v else "Reinstalar"
                     )
             else:
                 if self._saturno_row is not None:
