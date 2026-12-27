@@ -105,6 +105,9 @@ if [ "${TURING_SAFE_MODE:-0}" = "1" ]; then
         fi
     ) >/dev/null 2>&1 &
 else
+    pkill -x mpvpaper-daemon 2>/dev/null || true
+    pkill -x saturno-wall-gpu 2>/dev/null || true
+    rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/saturno-wall-gpu.sock" "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mpvpaper-daemon.sock" 2>/dev/null || true
     if [ -x "$HOME/.local/bin/mpvpaper-daemon" ]; then
         "$HOME/.local/bin/mpvpaper-daemon" daemon >"$TURING_CACHE/mpvpaper-daemon.log" 2>&1 &
     elif [ -x "$HOME/.config/ags/scripts/mpvpaper-daemon.py" ]; then
