@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# ~/.config/ags/scripts/rings/floatset
+# Anillo 0: Alternador de ventanas flotantes vs mosaico (persistido en Turing.conf)
+# Actúa sobre la regla global para ventanas nuevas y solo sobre las ventanas del escritorio activo
+# (sin tocar ni teletransportar ventanas de otros escritorios ni workspaces especiales).
+export PATH="/run/wrappers/bin:$HOME/.local/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin:/run/current-system/sw/bin:$PATH"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TURING_CTL="$SCRIPT_DIR/turing-conf"
+
+MODE="$1"
+
+apply_windows_mode() {
+    local target_mode="$1"
+    hyprctl version >/dev/null 2>&1 || return 0
+
+    local batch_cmds=""
+    if [ "$target_mode" = "tile" ]; then
+        batch_cmds="keyword windowrulev2 tile, class:.* ; keyword windowrulev2 float, class:^(dev\\.saturno\\.Settings\\.Standalone.*)$ ; keyword windowrulev2 float, class:^(dev\\.saturno\\.Settings\\.Welcome)$ ; keyword windowrulev2 size 760 640, class:^(dev\\.saturno\\.Settings\\.Welcome)$ ; keyword windowrulev2 center, class:^(dev\\.saturno\\.Settings\\.Welcome)$ ; keyword windowrulev2 plugin:hyprbars:nobar, class:^(dev\\.saturno\\.Settings\\.Welcome)$"
+    else
+        batch_cmds="keyword windowrulev2 float, class:.* ; keyword windowrulev2 size 96% 90%, class:.* ; keyword windowrulev2 center, class:.* ; keyword windowrulev2 float, class:^(dev\\.saturno\\.Settings\\.Standalone.*)$ ; keyword windowrulev2 size 36% 72%, class:^(dev\\.saturno\\.Settings\\.Standalone.*)$ ; keyword windowrulev2 center, class:^(dev\\.saturno\\.Settings\\.Standalone.*)$ ; keyword windowrulev2 float, class:^(dev\\.saturno\\.Settings\\.Welcome)$ ; keyword windowrulev2 size 760 640, class:^(dev\\.saturno\\.Settings\\.Welcome)$ ; keyword windowrulev2 center, class:^(dev\\.saturno\\.Settings\\.Welcome)$ ; keyword windowrulev2 plugin:hyprbars:nobar, class:^(dev\\.saturno\\.Settings\\.Welcome)$"
+    fi
+
+    # Re-apply any per-application rules from TURING:APP_RULES after the global rule
+    # so custom per-app overrides always keep priority in live Hyprland memory.
+    local app_rules_section app_rule_cmds
+    app_rules_section="$("$TURING_CTL" get-section APP_RULES 2>/dev/null || true)"
+    app_rule_cmds="$(python3 - "$app_rules_section" <<'PY'
+import sys
+cmds = []
+for raw in sys.argv[1].splitlines():
+    s = raw.strip()
+    if s.startswith("windowrulev2") and "=" in s:
+        _, _, rhs = s.partition("=")
+        rhs = rhs.strip()
+        if rhs:
+            cmds.append(f"keyword windowrulev2 {rhs}")
+print(" ; ".join(cmds))
+PY
+)"
+    if [ -n "$app_rule_cmds" ]; then
+        batch_cmds="$batch_cmds ; $app_rule_cmds"
+    fi
+
+    local clients_json active_ws_json dispatches
+    clients_json="$(hyprctl -j clients 2>/dev/null || echo '[]')"
+    active_ws_json="$(hyprctl -j activeworkspace 2>/dev/null || echo '{}')"
+
+    # Only toggle windows on the currently active workspace — never touch other workspaces
+    dispatches="$(python3 - "$target_mode" "$clients_json" "$active_ws_json" <<'PY'
+import json
+import sys
+
+target_mode = sys.argv[1]
+try:
+    clients = json.loads(sys.argv[2])
+except Exception:
+    clients = []
+try:
+    active_ws = json.loads(sys.argv[3])
+except Exception:
+    active_ws = {}
+
+active_ws_id = active_ws.get("id")
+if not isinstance(active_ws_id, int) or active_ws_id < 0:
+    sys.exit(0)
+
+cmds = []
+for c in clients:
+    cls = c.get("class", "") or ""
+    if not cls:
+        continue
+    ws = c.get("workspace") or {}
+    ws_id = ws.get("id")
+    ws_name = str(ws.get("name") or "")
+    if ws_id != active_ws_id or ws_name.startswith("special:"):
+        continue
+    if c.get("pinned"):
+        continue
+    addr = c.get("address", "")
+    if not addr:
+        continue
+
+    if target_mode == "tile":
+        if cls.startswith("dev.saturno.Settings.Standalone") or cls == "dev.saturno.Settings.Welcome":
+            continue
+        if c.get("floating"):
+            cmds.append(f"dispatch settiled address:{addr}")
+    else:
+        if not c.get("floating") and int(c.get("fullscreen", 0)) == 0:
+            cmds.append(f"dispatch setfloating address:{addr}")
+
+print(" ; ".join(cmds))
+PY
+)"
+    if [ -n "$dispatches" ]; then
+        batch_cmds="$batch_cmds ; $dispatches"
+    fi
+
+    hyprctl --batch "$batch_cmds" >/dev/null 2>&1 || true
+}
+
+case "$MODE" in
+    on|true|float)
+        "$TURING_CTL" set-section WINDOWS <<'EOF'
+# Anillo 0: Modo flotante / mosaico global (floatset)
+windowrulev2 = float, class:.*
+windowrulev2 = size 96% 90%, class:.*
+windowrulev2 = center, class:.*
+windowrulev2 = float, class:^(dev\.saturno\.Settings\.Standalone.*)$
+windowrulev2 = size 36% 72%, class:^(dev\.saturno\.Settings\.Standalone.*)$
+windowrulev2 = center, class:^(dev\.saturno\.Settings\.Standalone.*)$
+windowrulev2 = float, class:^(dev\.saturno\.Settings\.Welcome)$
+windowrulev2 = size 760 640, class:^(dev\.saturno\.Settings\.Welcome)$
+windowrulev2 = center, class:^(dev\.saturno\.Settings\.Welcome)$
+windowrulev2 = plugin:hyprbars:nobar, class:^(dev\.saturno\.Settings\.Welcome)$
+EOF
+        apply_windows_mode "float"
+        echo "Modo flotante: ACTIVADO (Escritorio actual y ventanas nuevas en modo flotante)"
+        ;;
+    off|false|tile)
+        "$TURING_CTL" set-section WINDOWS <<'EOF'
+# Anillo 0: Modo flotante / mosaico global (floatset)
+windowrulev2 = tile, class:.*
+windowrulev2 = float, class:^(dev\.saturno\.Settings\.Standalone.*)$
+windowrulev2 = size 36% 72%, class:^(dev\.saturno\.Settings\.Standalone.*)$
+windowrulev2 = center, class:^(dev\.saturno\.Settings\.Standalone.*)$
+windowrulev2 = float, class:^(dev\.saturno\.Settings\.Welcome)$
+windowrulev2 = size 760 640, class:^(dev\.saturno\.Settings\.Welcome)$
+windowrulev2 = center, class:^(dev\.saturno\.Settings\.Welcome)$
+windowrulev2 = plugin:hyprbars:nobar, class:^(dev\.saturno\.Settings\.Welcome)$
+EOF
+        apply_windows_mode "tile"
+        echo "Modo mosaico (tiling): ACTIVADO (Escritorio actual y ventanas nuevas en mosaico)"
+        ;;
+    toggle)
+        if "$TURING_CTL" get-section WINDOWS 2>/dev/null | grep -qE "^windowrulev2[[:space:]]*=[[:space:]]*float,[[:space:]]*class:\.\*"; then
+            "$0" off
+        else
+            "$0" on
+        fi
+        ;;
+    *)
+        echo "Uso: floatset {on|off|toggle}"
+        exit 1
+        ;;
+esac

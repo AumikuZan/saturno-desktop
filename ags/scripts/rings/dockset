@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# dockset: Redirige automáticamente al gestor unificado barset
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$SCRIPT_DIR/barset" dock "$@"

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# ~/.config/ags/scripts/rings/editmode
+# Alterna el Modo Edición interactivo (o pasar 'on' / 'off')
+export PATH="/run/wrappers/bin:$HOME/.local/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin:/run/current-system/sw/bin:$PATH"
+ACTION="$1"
+
+if ! pgrep -x '(\.ags-wrapped|ags)' >/dev/null 2>&1; then
+    if [ "$ACTION" = "off" ] || [ "$ACTION" = "false" ]; then
+        hyprctl dispatch submap reset >/dev/null 2>&1 || true
+    fi
+    echo "AGS no está en ejecución."
+    exit 1
+fi
+
+case "$ACTION" in
+    on|true)
+        ags -r "globalThis.setEditMode(true)"
+        echo "Modo Edición: ACTIVADO"
+        ;;
+    off|false)
+        ags -r "globalThis.setEditMode(false)"
+        echo "Modo Edición: DESACTIVADO"
+        ;;
+    *)
+        ags -r "globalThis.toggleEditMode()"
+        echo "Modo Edición: ALTERNADO"
+        ;;
+esac
+

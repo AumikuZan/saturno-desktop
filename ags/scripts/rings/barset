@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# barset: Gestor unificado de Barras, Docks y Paneles para AGS / Hyprland
+# ==============================================================================
+export PATH="/run/wrappers/bin:$HOME/.local/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin:/run/current-system/sw/bin:$PATH"
+CONFIG_FILE="$HOME/.config/ags/positions.json"
+
+usage() {
+    cat <<EOF
+Uso unificado de barset:
+  barset [pos]                     Establece posición de la barra principal (top|bottom|left|right)
+  barset [target] [pos]            Establece posición para un objeto específico (ej: barset dock bottom)
+  barset [target] --align [align]  Alineación del contenido (start|center|end)
+  barset [target] --gap [px]       Margen / separación en píxeles (ej: 0, 8, 12)
+  barset [target] --fill [bool]    Relleno a todo el borde (true|false)
+  barset dock pin [app]            Ancla una aplicación al dock (ej: barset dock pin spotify)
+  barset dock unpin [app]          Desancla una aplicación del dock
+  barset dock apps                 Lista las aplicaciones ancladas en el dock
+  barset mode [mode]               Cambia el modo de la barra (normal|focus|nothing)
+  barset get [target]              Muestra la configuración JSON actual
+  barset new [id] [pos]            Crea un nuevo objeto de barra
+EOF
+    exit 1
+}
+
+# 1. Comando 'get'
+if [ "$1" = "get" ] || [ "$2" = "get" ]; then
+    TARGET="all"
+    if [ "$1" = "dock" ] || [ "$2" = "dock" ]; then
+        TARGET="dock"
+    elif [ "$1" = "bar" ] || [ "$2" = "bar" ]; then
+        TARGET="bar"
+    elif [ -n "$2" ] && [ "$1" = "get" ]; then
+        TARGET="$2"
+    fi
+    if pgrep -x '(\.ags-wrapped|ags)' >/dev/null 2>&1; then
+        if [ "$TARGET" = "dock" ]; then
+            ags -r "JSON.stringify(globalThis.dock?.value || {})" 2>/dev/null
+        elif [ "$TARGET" = "bar" ]; then
+            ags -r "JSON.stringify(globalThis.bar?.value || {})" 2>/dev/null
+        else
+            ags -r "JSON.stringify({ bar: globalThis.bar?.value, dock: globalThis.dock?.value })" 2>/dev/null
+        fi
+    else
+        python3 -c "
+import json, os
+path = os.path.expanduser('$CONFIG_FILE')
+data = json.load(open(path)) if os.path.exists(path) else {}
+target = '$TARGET'
+if target in data:
+    print(json.dumps(data[target], indent=2))
+else:
+    print(json.dumps(data, indent=2))
+"
+    fi
+    exit 0
+fi
+
+# 2. Comando 'mode' (normal / focus / nothing)
+if [ "$1" = "mode" ]; then
+    MODE="${2:-normal}"
+    if pgrep -x '(\.ags-wrapped|ags)' >/dev/null 2>&1; then
+        ags -r "globalThis.currentMode.value = globalThis.currentMode.value.map(() => '$MODE')"
+        echo "Modo de shell cambiado a: $MODE"
+    else
+        echo "AGS no está activo; el modo de shell se aplica en tiempo de ejecución."
+    fi
+    exit 0
+fi
+
+# 2.1 Comandos de configuración aplicación por aplicación para el dock
+if [ "$1" = "dock" ] && [ "$2" = "pin" ]; then
+    APP="$3"
+    if [ -z "$APP" ]; then echo "Uso: barset dock pin <app>"; exit 1; fi
+    if pgrep -x '(\.ags-wrapped|ags)' >/dev/null 2>&1; then
+        ags -r "globalThis.dockPin('$APP')" 2>/dev/null || true
+    fi
+    python3 -c "
+import json, os
+path = os.path.expanduser('$CONFIG_FILE')
+data = json.load(open(path)) if os.path.exists(path) else {}
+dock = data.setdefault('dock', {})
+pinned = dock.setdefault('pinned', ['firefox', 'code', 'kitty', 'dolphin'])
+if '$APP' not in pinned:
+    pinned.append('$APP')
+with open(path, 'w') as f:
+    json.dump(data, f, indent=2)
+print('Aplicación anclada al dock: $APP')
+"
+    exit 0
+fi
+
+if [ "$1" = "dock" ] && [ "$2" = "unpin" ]; then
+    APP="$3"
+    if [ -z "$APP" ]; then echo "Uso: barset dock unpin <app>"; exit 1; fi
+    if pgrep -x '(\.ags-wrapped|ags)' >/dev/null 2>&1; then
+        ags -r "globalThis.dockUnpin('$APP')" 2>/dev/null || true
+    fi
+    python3 -c "
+import json, os
+path = os.path.expanduser('$CONFIG_FILE')
+data = json.load(open(path)) if os.path.exists(path) else {}
+dock = data.setdefault('dock', {})
+pinned = dock.setdefault('pinned', ['firefox', 'code', 'kitty', 'dolphin'])
+dock['pinned'] = [x for x in pinned if x != '$APP']
+with open(path, 'w') as f:
+    json.dump(data, f, indent=2)
+print('Aplicación desanclada del dock: $APP')
+"
+    exit 0
+fi
+
+if [ "$1" = "dock" ] && { [ "$2" = "apps" ] || [ "$2" = "list" ]; }; then
+    python3 -c "
+import json, os
+path = os.path.expanduser('$CONFIG_FILE')
+data = json.load(open(path)) if os.path.exists(path) else {}
+dock = data.get('dock', {})
+pinned = dock.get('pinned', ['firefox', 'code', 'kitty', 'dolphin'])
+print('Aplicaciones ancladas en el dock:')
+for i, app in enumerate(pinned, 1):
+    print(f'  {i}. {app}')
+"
+    exit 0
+fi
+
+# 3. Identificar si el primer argumento es un ID de barra o directamente una posición
+TARGET="bar"
+POS=""
+ALIGN=""
+GAP=""
+FILL=""
+
+if [[ "$1" =~ ^(top|bottom|left|right)$ ]]; then
+    POS="$1"
+    shift
+elif [ "$1" = "dock" ] || [ "$1" = "bar" ]; then
+    TARGET="$1"
+    shift
+    if [[ "$1" =~ ^(top|bottom|left|right)$ ]]; then
+        POS="$1"
+        shift
+    fi
+elif [ "$1" = "new" ]; then
+    NEW_ID="${2:-bar_custom}"
+    NEW_POS="${3:-bottom}"
+    python3 -c "
+import json, os
+path = os.path.expanduser('$CONFIG_FILE')
+try:
+    data = json.load(open(path)) if os.path.exists(path) else {}
+except Exception:
+    data = {}
+data['$NEW_ID'] = {'pos': '$NEW_POS', 'align': 'center', 'fill': True, 'gap': 8}
+with open(path, 'w') as f:
+    json.dump(data, f, indent=2)
+print('Objeto de barra creado: $NEW_ID en $NEW_POS')
+"
+    exit 0
+fi
+
+# Procesar parámetros con flags
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        top|bottom|left|right) POS="$1"; shift ;;
+        --align) ALIGN="$2"; shift 2 ;;
+        --gap)   GAP="$2"; shift 2 ;;
+        --fill)  FILL="$2"; shift 2 ;;
+        -h|--help) usage ;;
+        *) shift ;;
+    esac
+done
+
+if [ -z "$POS" ] && [ -z "$ALIGN" ] && [ -z "$GAP" ] && [ -z "$FILL" ]; then
+    usage
+fi
+
+# Construir JSON de actualización
+BUILD_PARTS=()
+[ -n "$POS" ] && BUILD_PARTS+=("\"pos\": \"$POS\"")
+[ -n "$ALIGN" ] && BUILD_PARTS+=("\"align\": \"$ALIGN\"")
+[ -n "$GAP" ] && BUILD_PARTS+=("\"gap\": $GAP")
+[ -n "$FILL" ] && BUILD_PARTS+=("\"fill\": $FILL")
+
+PATCH_JSON="{"
+for i in "${!BUILD_PARTS[@]}"; do
+    if [ $i -gt 0 ]; then PATCH_JSON+=", "; fi
+    PATCH_JSON+="${BUILD_PARTS[$i]}"
+done
+PATCH_JSON+="}"
+
+# Ejecución unificada en caliente o persistente
+if pgrep -x '(\.ags-wrapped|ags)' >/dev/null 2>&1; then
+    ags -r "globalThis.barSet($PATCH_JSON, '$TARGET')"
+    echo "[$TARGET] Actualizado en caliente vía barSet: $PATCH_JSON"
+else
+    python3 -c "
+import json, os
+path = os.path.expanduser('$CONFIG_FILE')
+patch = json.loads('$PATCH_JSON')
+try:
+    data = json.load(open(path)) if os.path.exists(path) else {}
+except Exception:
+    data = {}
+obj = data.setdefault('$TARGET', {'pos': 'top', 'align': 'center', 'fill': True, 'gap': 0})
+obj.update(patch)
+with open(path, 'w') as f:
+    json.dump(data, f, indent=2)
+"
+    echo "[$TARGET] Guardado en $CONFIG_FILE: $PATCH_JSON"
+fi

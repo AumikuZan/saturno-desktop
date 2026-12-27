@@ -1,0 +1,239 @@
+// ==============================================================================
+// SekaiPop Visual Mode (Keycap Pop UI) for Turing OS / AGS (GTK3)
+// Bold ink outline + crisp inner cream highlight rim + matte pop fill + hard 0-blur drop shadow
+// Strictly GTK3-valid CSS (no line-height, no transform, no filter)
+// ==============================================================================
+
+$sp_ink: if($darkmode == true or $darkmode == True, #0b0c12, #181924);
+$sp_panel: opacify($surfaceContainerLow, 1);
+$sp_card: opacify($surfaceContainerHigh, 1);
+$sp_card_hover: mix($sp_card, $primary, 84%);
+$sp_rim: if($darkmode == true or $darkmode == True, rgba(255, 251, 240, 0.22), rgba(255, 253, 248, 0.90));
+$sp_rim_accent: rgba(255, 253, 248, 0.55);
+
+window.mode-sekaipop,
+.mode-sekaipop {
+    // 1. Barra Principal (Bar)
+    .bar-bg,
+    .bar-bg-focus {
+        background-color: $sp_panel;
+        color: $onSurface;
+        border: 2px solid $sp_ink;
+        box-shadow: inset 0 0 0 1.5px $sp_rim, 0 3px 0 $sp_ink;
+        margin-bottom: 3px;
+
+        &.bar-floating {
+            border-radius: 16px;
+            -gtk-outline-radius: 16px;
+        }
+        &.bar-docked {
+            border-radius: 0;
+            -gtk-outline-radius: 0;
+            box-shadow: inset 0 -1.5px 0 $sp_rim, 0 3px 0 $sp_ink;
+        }
+    }
+
+    .bar-group {
+        background-color: $sp_card;
+        color: $onSurface;
+        border: 2px solid $sp_ink;
+        border-radius: 12px;
+        -gtk-outline-radius: 12px;
+        box-shadow: inset 0 0 0 1.5px $sp_rim, 0 2px 0 $sp_ink;
+    }
+
+    .bar-group-round {
+        border-radius: 99px;
+        -gtk-outline-radius: 99px;
+    }
+
+    // Workspaces como keycaps táctiles
+    .bar-ws-btn {
+        font-weight: 800;
+        border-radius: 9px;
+        -gtk-outline-radius: 9px;
+        border: 1.5px solid transparent;
+        text-shadow: none;
+        transition: background-color 110ms ease, box-shadow 110ms ease;
+
+        &:hover {
+            background-color: $sp_card_hover;
+            border: 1.5px solid $sp_ink;
+            box-shadow: inset 0 0 0 1px $sp_rim, 0 1px 0 $sp_ink;
+        }
+
+        &.active,
+        &:focus {
+            background-color: $primary;
+            color: $onPrimary;
+            border: 2px solid $sp_ink;
+            box-shadow: inset 0 0 0 1.5px $sp_rim_accent, 0 2px 0 $sp_ink;
+        }
+
+        &:active {
+            box-shadow: inset 0 0 0 1.5px $sp_rim_accent, 0 0 0 $sp_ink;
+        }
+    }
+
+    // Reloj, batería, música y estado
+    .bar-clock-box,
+    .bar-batt,
+    .bar-music-box,
+    .bar-statusicons {
+        font-weight: 700;
+    }
+
+    // Botón de Inicio y Stash en barra/dock
+    .app-dock-startmenu-btn,
+    .app-dock-stash-btn {
+        background-color: $primary;
+        color: $onPrimary;
+        border: 2px solid $sp_ink;
+        border-radius: 12px;
+        -gtk-outline-radius: 12px;
+        box-shadow: inset 0 0 0 1.5px $sp_rim_accent, 0 2px 0 $sp_ink;
+        transition: background-color 120ms ease, box-shadow 90ms ease;
+
+        .app-dock-startmenu-icon {
+            color: $onPrimary;
+            opacity: 1;
+        }
+
+        &:hover,
+        &.is-hovered {
+            background-color: mix($primary, #ffffff, 86%);
+            box-shadow: inset 0 0 0 1.5px $sp_rim_accent, 0 3px 0 $sp_ink;
+        }
+        &:active,
+        &.is-pressed {
+            background-color: mix($primary, $sp_ink, 88%);
+            box-shadow: inset 0 0 0 1.5px $sp_rim_accent, 0 0 0 $sp_ink;
+        }
+        &.is-pulsing {
+            background-color: mix($primary, #ffffff, 76%);
+            box-shadow: inset 0 0 0 2px #ffffff, 0 3px 0 $sp_ink;
+        }
+        &.is-open {
+            background-color: $tertiary;
+            color: $onTertiary;
+            box-shadow: inset 0 0 0 1.5px $sp_rim_accent, 0 1px 0 $sp_ink;
+
+            .app-dock-startmenu-icon {
+                color: $onTertiary;
+            }
+        }
+    }
+
+    // 2. Dock de Aplicaciones (AppDock)
+    .app-dock-bar,
+    .app-dock-bg {
+        background-color: $sp_panel;
+        border: 2px solid $sp_ink;
+        box-shadow: inset 0 0 0 1.5px $sp_rim, 0 4px 0 $sp_ink;
+        margin-bottom: 4px;
+
+        &.dock-floating {
+            border-radius: 20px;
+            -gtk-outline-radius: 20px;
+        }
+        &.dock-docked {
+            border-radius: 0;
+            -gtk-outline-radius: 0;
+        }
+    }
+
+    .app-dock-apps {
+        background-color: $sp_card;
+        border: 2px solid $sp_ink;
+        border-radius: 15px;
+        -gtk-outline-radius: 15px;
+        box-shadow: inset 0 0 0 1.5px $sp_rim;
+    }
+
+    .app-dock-btn {
+        border-radius: 12px;
+        -gtk-outline-radius: 12px;
+        border: 2px solid transparent;
+        transition: background-color 110ms ease, box-shadow 110ms ease;
+
+        &:hover {
+            background-color: $sp_card_hover;
+            border: 2px solid $sp_ink;
+            box-shadow: inset 0 0 0 1.5px $sp_rim, 0 2px 0 $sp_ink;
+        }
+        &:active {
+            background-color: $primary;
+            color: $onPrimary;
+            border: 2px solid $sp_ink;
+            box-shadow: inset 0 0 0 1.5px $sp_rim_accent, 0 0 0 $sp_ink;
+        }
+        &.is-active {
+            background-color: $primaryContainer;
+            color: $onPrimaryContainer;
+            border: 2px solid $sp_ink;
+            box-shadow: inset 0 0 0 1.5px $sp_rim, 0 2px 0 $sp_ink;
+        }
+    }
+
+    .dock-popover-card {
+        background-color: $sp_panel;
+        border: 2px solid $sp_ink;
+        border-radius: 16px;
+        -gtk-outline-radius: 16px;
+        box-shadow: inset 0 0 0 1.5px $sp_rim, 0 4px 0 $sp_ink;
+    }
+
+    // 3. Paneles Laterales (SideLeft & SideRight)
+    .sidebar-right,
+    .sidebar-left {
+        background-color: $sp_panel;
+        border: 2.5px solid $sp_ink;
+        border-radius: 20px;
+        -gtk-outline-radius: 20px;
+        box-shadow: inset 0 0 0 2px $sp_rim, 0 5px 0 $sp_ink;
+    }
+
+    .sidebar-group,
+    .sidebar-group-nopad,
+    .sidebar-togglesbox,
+    .a16-qs-tile,
+    .a16-sliders-card,
+    .a16-quick-card {
+        background-color: $sp_card;
+        border: 2px solid $sp_ink;
+        border-radius: 14px;
+        -gtk-outline-radius: 14px;
+        box-shadow: inset 0 0 0 1.5px $sp_rim, 0 2px 0 $sp_ink;
+    }
+
+    .a16-qs-tile-active,
+    .a16-pos-pill-active {
+        background-color: $primary;
+        color: $onPrimary;
+        border: 2px solid $sp_ink;
+        box-shadow: inset 0 0 0 1.5px $sp_rim_accent, 0 2px 0 $sp_ink;
+    }
+
+    // 4. OSD & Indicadores
+    .osd-value {
+        background-color: $sp_panel;
+        color: $onSurface;
+        border: 2.5px solid $sp_ink;
+        border-radius: 16px;
+        -gtk-outline-radius: 16px;
+        box-shadow: inset 0 0 0 1.5px $sp_rim, 0 4px 0 $sp_ink;
+    }
+
+    // 5. Overview, Session & Notificaciones
+    .overview-search-box,
+    .overview-search-results,
+    .overview-tasks,
+    .notif-body,
+    .popup-notif {
+        background-color: $sp_panel;
+        border: 2px solid $sp_ink;
+        border-radius: 16px;
+        -gtk-outline-radius: 16px;
+        box-shadow: inset 0 0 0 1.5px $sp_rim, 0 4px 0 $sp_ink;
+    }
+}

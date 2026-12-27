@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# ~/.config/ags/scripts/rings/wallset
+# Anillo 2: Cambio de wallpaper + generación de paleta de colores Material You via mpvpaper-daemon
+export PATH="/run/wrappers/bin:$HOME/.local/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin:/run/current-system/sw/bin:$PATH"
+
+IMG="${1:-}"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/ags"
+MPVPAPER_DAEMON_PY="$CONFIG_DIR/scripts/mpvpaper-daemon.py"
+SWITCHER="$CONFIG_DIR/scripts/color_generation/switchwall.sh"
+RANDOM_SCRIPT="$CONFIG_DIR/scripts/color_generation/randomwall.sh"
+
+if [ -z "$IMG" ]; then
+    echo "Uso: wallset <ruta-a-imagen-o-video> | random" >&2
+    exit 1
+fi
+
+if [ "$IMG" = "random" ]; then
+    if [ -x "$RANDOM_SCRIPT" ]; then
+        "$RANDOM_SCRIPT"
+        exit $?
+    fi
+    echo "Error: No se encontró $RANDOM_SCRIPT" >&2
+    exit 1
+fi
+
+if [ ! -f "$IMG" ]; then
+    echo "Error: El archivo '$IMG' no existe." >&2
+    exit 1
+fi
+
+if command -v mpvpaper-daemon >/dev/null 2>&1; then
+    mpvpaper-daemon set "$IMG" || exit $?
+elif [ -f "$MPVPAPER_DAEMON_PY" ]; then
+    python3 "$MPVPAPER_DAEMON_PY" set "$IMG" || exit $?
+elif [ -x "$SWITCHER" ]; then
+    "$SWITCHER" "$IMG" || exit $?
+else
+    echo "Error: No se encontró mpvpaper-daemon ni switchwall.sh" >&2
+    exit 1
+fi
+
+echo "Fondo de pantalla actualizado: $IMG"

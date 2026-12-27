@@ -1,0 +1,256 @@
+window.indicator,
+.indicator {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+window.indicator decoration,
+.indicator decoration {
+  border: none;
+  box-shadow: none;
+}
+
+.osd-window {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.osd-bg {
+  min-width: 8.864rem;
+}
+
+.osd-value {
+  border-top: 1px solid rgba(24, 26, 26, 0.25);
+  border-left: 1px solid rgba(24, 26, 26, 0.25);
+  border-right: 1px solid rgba(24, 26, 26, 0.25);
+  border-bottom: 1px solid rgba(24, 26, 26, 0.25);
+  box-shadow: 0px 2px 3px rgba(0, 0, 0, 0.45);
+  margin: 0.476rem;
+  border-radius: 9999px;
+  -gtk-outline-radius: 9999px;
+  background-color: rgba(14, 14, 14, 0.78);
+  padding: 0.341rem 1.023rem 0.341rem 0.682rem;
+  min-width: 9.545rem;
+}
+
+.osd-progress {
+  min-height: 0.682rem;
+  min-width: 8.182rem;
+  padding: 0rem;
+  border-radius: 10rem;
+  transition: 200ms cubic-bezier(0.1, 1, 0, 1);
+}
+.osd-progress trough {
+  min-height: 0.682rem;
+  min-width: 8.182rem;
+  border-radius: 10rem;
+  background-color: rgba(10.4705882353%, 11.2549019608%, 11.2549019608%, 0.25);
+}
+.osd-progress progress {
+  transition: 200ms cubic-bezier(0.1, 1, 0, 1);
+  min-height: 0.409rem;
+  min-width: 0.409rem;
+  margin: 0rem 0.137rem;
+  border-radius: 10rem;
+  background-color: #E5E5E6;
+}
+
+.osd-label {
+  font-size: 1.023rem;
+  font-weight: 500;
+}
+
+.osd-value-txt {
+  font-size: 1.023rem;
+  font-weight: 500;
+  color: #E5E5E6;
+}
+
+.osd-brightness {
+  color: #E5E5E6;
+}
+
+.osd-brightness-progress progress {
+  background-color: #E5E5E6;
+}
+
+.osd-volume {
+  color: #E5E5E6;
+}
+
+.osd-volume-progress progress {
+  background-color: #E5E5E6;
+}
+
+.osd-notifs {
+  padding-top: 0;
+}
+
+.osd-colorscheme {
+  border-radius: 1.023rem;
+  background-color: rgba(14, 14, 14, 0.78);
+  padding: 0.313rem 0.626rem;
+  box-shadow: 0px 2px 3px rgba(0, 0, 0, 0.45);
+  margin: 0.476rem;
+}
+
+.osd-colorscheme-settings {
+  background-color: rgba(18, 20, 20, 0.25);
+  padding: 0.313rem 0.626rem;
+  border-radius: 0.818rem;
+  -gtk-outline-radius: 0.818rem;
+}
+
+.osd-color {
+  border-radius: 0.65rem;
+  -gtk-outline-radius: 0.65rem;
+  min-width: 2.727rem;
+  min-height: 1.705rem;
+  padding: 0rem 0.341rem;
+  font-weight: bold;
+}
+.osd-color box {
+  border-radius: 0.818rem;
+  -gtk-outline-radius: 0.818rem;
+  margin: 0.409rem;
+}
+
+.osd-color-primary {
+  background-color: #BFC8CA;
+  color: #394243;
+}
+.osd-color-primary box {
+  background-color: #394243;
+}
+
+.osd-color-primaryContainer {
+  background-color: #3F484A;
+  color: #C8D2D4;
+}
+.osd-color-primaryContainer box {
+  background-color: #C8D2D4;
+}
+
+.osd-color-secondary {
+  background-color: #9B9E9F;
+  color: #1D2121;
+}
+.osd-color-secondary box {
+  background-color: #1D2121;
+}
+
+.osd-color-secondaryContainer {
+  background-color: #393C3D;
+  color: #BDC0C0;
+}
+.osd-color-secondaryContainer box {
+  background-color: #BDC0C0;
+}
+
+.osd-color-tertiary {
+  background-color: #EFF8FF;
+  color: #466170;
+}
+.osd-color-tertiary box {
+  background-color: #466170;
+}
+
+.osd-color-tertiaryContainer {
+  background-color: #D0ECFF;
+  color: #3E5868;
+}
+.osd-color-tertiaryContainer box {
+  background-color: #3E5868;
+}
+
+.osd-color-error {
+  background-color: #EE7D77;
+  color: #490106;
+}
+.osd-color-error box {
+  background-color: #490106;
+}
+
+.osd-color-errorContainer {
+  background-color: #7F2927;
+  color: #FF9993;
+}
+.osd-color-errorContainer box {
+  background-color: #FF9993;
+}
+
+.osd-color-surface {
+  background-color: rgba(14, 14, 14, 0.25);
+  color: #E5E5E6;
+  border: 0.068rem solid #464849;
+}
+.osd-color-surface box {
+  background-color: #E5E5E6;
+}
+
+.osd-color-surfaceContainer {
+  background-color: rgba(24, 26, 26, 0.25);
+  color: #E5E5E6;
+}
+.osd-color-surfaceContainer box {
+  background-color: #E5E5E6;
+}
+
+.osd-color-inverseSurface {
+  background-color: rgba(251, 249, 248, 0.25);
+  color: #555555;
+}
+.osd-color-inverseSurface box {
+  background-color: #AAABAB;
+}
+
+.osd-color-surfaceVariant {
+  background-color: rgba(36, 38, 39, 0.25);
+  color: #AAABAB;
+}
+.osd-color-surfaceVariant box {
+  background-color: #AAABAB;
+}
+
+.osd-color-L1 {
+  background-color: rgba(18, 20, 20, 0.25);
+  color: #AAABAB;
+}
+.osd-color-L1 box {
+  background-color: #AAABAB;
+}
+
+.osd-color-layer0 {
+  background-color: rgba(14, 14, 14, 0.78);
+  color: #E5E5E6;
+}
+.osd-color-layer0 box {
+  background-color: #E5E5E6;
+}
+
+.osd-settings-btn-arrow {
+  border-radius: 9999px;
+  -gtk-outline-radius: 9999px;
+  font-family: "Material Symbols Rounded", "MaterialSymbolsRounded", "Material Symbols Outlined", "Material Symbols Sharp";
+  min-width: 1.705rem;
+  min-height: 1.705rem;
+  color: #E5E5E6;
+}
+.osd-settings-btn-arrow:hover {
+  background-color: rgba(30, 32, 32, 0.25);
+}
+.osd-settings-btn-arrow:active {
+  background-color: rgba(36, 38, 39, 0.25);
+}
+
+.osd-show {
+  transition: 200ms cubic-bezier(0.1, 1, 0, 1);
+}
+
+.osd-hide {
+  transition: 190ms cubic-bezier(0.85, 0, 0.15, 1);
+}
+
+/*# sourceMappingURL=osd.css.map */

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# ~/.config/ags/scripts/rings/saturno
+# Saturno: Sistema en Anillos - Direct Physical Interaction Mode (Super + K)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$SCRIPT_DIR/editmode" "$@"
+

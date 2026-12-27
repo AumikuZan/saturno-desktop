@@ -1,0 +1,749 @@
+window.appdock-window,
+.appdock-window {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+window.appdock-window decoration,
+.appdock-window decoration {
+  border: none;
+  box-shadow: none;
+}
+window.appdock-window .app-dock-bar,
+window.appdock-window .app-dock-bg,
+.appdock-window .app-dock-bar,
+.appdock-window .app-dock-bg {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 3px;
+  border-radius: 99px;
+  -gtk-outline-radius: 99px;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  background-color: rgba(14, 14, 14, 0.78);
+}
+window.appdock-window .app-dock-bar.dock-docked,
+window.appdock-window .app-dock-bg.dock-docked,
+.appdock-window .app-dock-bar.dock-docked,
+.appdock-window .app-dock-bg.dock-docked {
+  border-radius: 0;
+  -gtk-outline-radius: 0;
+}
+window.appdock-window .app-dock-bar.dock-floating,
+window.appdock-window .app-dock-bg.dock-floating,
+.appdock-window .app-dock-bar.dock-floating,
+.appdock-window .app-dock-bg.dock-floating {
+  border-radius: 99px;
+  -gtk-outline-radius: 99px;
+}
+window.appdock-window .app-dock-apps,
+.appdock-window .app-dock-apps {
+  background-color: rgba(10.4705882353%, 11.2549019608%, 11.2549019608%, 0.25);
+  border-radius: 99px;
+  -gtk-outline-radius: 99px;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  padding: 3px;
+}
+
+.app-dock-scrollable scrollbar,
+.app-dock-scrollable scrollbar * {
+  opacity: 0;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  background: transparent;
+}
+
+.app-dock-btn {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 2px;
+  border-radius: 12px;
+  -gtk-outline-radius: 12px;
+  border: 1.5px solid transparent;
+  box-shadow: none;
+  outline: none;
+  transition: background-color 150ms ease;
+}
+.app-dock-btn .app-dock-icon {
+  transition: opacity 150ms ease;
+}
+.app-dock-btn.app-dock-btn-dragging {
+  background-color: rgba(191, 200, 202, 0.22);
+  border-color: rgba(191, 200, 202, 0.55);
+}
+.app-dock-btn.app-dock-btn-ghost {
+  opacity: 0;
+  transition: none;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.app-dock-btn:hover {
+  background-color: rgba(229, 229, 230, 0.15);
+}
+.app-dock-btn:active {
+  background-color: rgba(229, 229, 230, 0.25);
+}
+.app-dock-btn:focus {
+  outline: none;
+}
+.app-dock-btn.is-active {
+  background-color: rgba(229, 229, 230, 0.15);
+}
+.app-dock-btn.is-minimized .app-dock-icon {
+  opacity: 0.55;
+}
+.app-dock-btn.is-minimized:hover .app-dock-icon {
+  opacity: 0.95;
+}
+
+.app-dock-drag-ghost {
+  background: transparent;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.app-dock-drag-spacer {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.app-dock-indicator .app-dock-segment {
+  border-radius: 2px;
+  transition: all 150ms ease;
+}
+.app-dock-indicator .app-dock-segment.seg-active {
+  background-color: #BFC8CA;
+}
+.app-dock-indicator .app-dock-segment.seg-running {
+  background-color: rgba(229, 229, 230, 0.6);
+}
+.app-dock-indicator .app-dock-segment.seg-other-ws {
+  background-color: rgba(229, 229, 230, 0.35);
+}
+.app-dock-indicator .app-dock-segment.seg-minimized {
+  background-color: rgb(82.7450980392%, 86.2745098039%, 69.4901960784%);
+}
+.app-dock-indicator.indicator-empty {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.app-dock-indicator.indicator-seg-1 .app-dock-segment {
+  min-width: 20px;
+  min-height: 4px;
+}
+.app-dock-indicator.indicator-seg-2 .app-dock-segment {
+  min-width: 9px;
+  min-height: 4px;
+  margin: 0 1px;
+}
+.app-dock-indicator.indicator-seg-3 .app-dock-segment {
+  min-width: 6px;
+  min-height: 4px;
+  margin: 0 1px;
+}
+
+.pos-bottom .app-dock-indicator {
+  margin-bottom: 2px;
+  margin-top: 0;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.pos-top .app-dock-indicator {
+  margin-top: 2px;
+  margin-bottom: 0;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.pos-left .app-dock-indicator,
+.pos-right .app-dock-indicator {
+  margin-bottom: 0;
+  margin-top: 0;
+}
+.pos-left .app-dock-indicator.indicator-seg-1 .app-dock-segment,
+.pos-right .app-dock-indicator.indicator-seg-1 .app-dock-segment {
+  min-width: 4px;
+  min-height: 20px;
+}
+.pos-left .app-dock-indicator.indicator-seg-2 .app-dock-segment,
+.pos-right .app-dock-indicator.indicator-seg-2 .app-dock-segment {
+  min-width: 4px;
+  min-height: 9px;
+  margin: 1px 0;
+}
+.pos-left .app-dock-indicator.indicator-seg-3 .app-dock-segment,
+.pos-right .app-dock-indicator.indicator-seg-3 .app-dock-segment {
+  min-width: 4px;
+  min-height: 6px;
+  margin: 1px 0;
+}
+
+.pos-left .app-dock-indicator {
+  margin-left: 2px;
+  margin-right: 0;
+}
+
+.pos-right .app-dock-indicator {
+  margin-right: 2px;
+  margin-left: 0;
+}
+
+.app-dock-badge {
+  min-width: 15px;
+  min-height: 15px;
+  border-radius: 99px;
+  background-color: #BFC8CA;
+  color: #394243;
+  padding: 0 2px;
+  font-size: 9px;
+  margin-top: 1px;
+  margin-right: 1px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.app-dock-stash-btn {
+  border-radius: 99px;
+  -gtk-outline-radius: 99px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 2px;
+  border: none;
+  box-shadow: none;
+  background-color: transparent;
+  transition: background-color 150ms ease;
+}
+.app-dock-stash-btn .app-dock-stash-icon {
+  opacity: 0.75;
+  transition: opacity 150ms ease, color 150ms ease;
+}
+.app-dock-stash-btn:hover {
+  background-color: rgba(229, 229, 230, 0.15);
+}
+.app-dock-stash-btn:hover .app-dock-stash-icon {
+  opacity: 1;
+  color: #BFC8CA;
+}
+.app-dock-stash-btn.is-drag-target {
+  background-color: rgba(191, 200, 202, 0.35);
+  border: 1.5px solid #BFC8CA;
+  box-shadow: 0 0 14px rgba(191, 200, 202, 0.65);
+}
+.app-dock-stash-btn.is-drag-target .app-dock-stash-icon {
+  opacity: 1;
+  color: #BFC8CA;
+}
+.app-dock-stash-btn.is-absorbed {
+  background-color: rgba(155, 158, 159, 0.45);
+  border: 1.5px solid #9B9E9F;
+}
+.app-dock-stash-btn:active {
+  background-color: rgba(229, 229, 230, 0.25);
+}
+.app-dock-stash-btn.has-items {
+  background-color: rgba(191, 200, 202, 0.15);
+}
+.app-dock-stash-btn.has-items .app-dock-stash-icon {
+  opacity: 1;
+  color: #BFC8CA;
+}
+.app-dock-stash-btn.has-items .app-dock-stash-badge {
+  background-color: #BFC8CA;
+  color: #394243;
+}
+.app-dock-stash-btn .app-dock-stash-badge {
+  min-width: 14px;
+  min-height: 14px;
+  border-radius: 99px;
+  background-color: #BFC8CA;
+  color: #394243;
+  padding: 0 3px;
+  font-size: 9px;
+  margin-top: 2px;
+  margin-right: 2px;
+}
+
+.app-dock-startmenu-btn {
+  border: 2px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 160ms ease;
+}
+.app-dock-startmenu-btn .app-dock-startmenu-icon {
+  opacity: 0.92;
+  transition: opacity 120ms ease, color 140ms ease;
+}
+.app-dock-startmenu-btn:hover, .app-dock-startmenu-btn.is-hovered {
+  background-color: rgba(191, 200, 202, 0.2);
+  border: 2px solid rgba(191, 200, 202, 0.52);
+  box-shadow: 0 0 10px rgba(191, 200, 202, 0.35);
+}
+.app-dock-startmenu-btn:hover .app-dock-startmenu-icon, .app-dock-startmenu-btn.is-hovered .app-dock-startmenu-icon {
+  opacity: 1;
+  color: #BFC8CA;
+}
+.app-dock-startmenu-btn.is-pressed {
+  background-color: rgba(191, 200, 202, 0.42);
+  border: 2px solid #BFC8CA;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.28);
+}
+.app-dock-startmenu-btn.is-pressed .app-dock-startmenu-icon {
+  opacity: 1;
+  color: #BFC8CA;
+}
+.app-dock-startmenu-btn.is-pulsing {
+  background-color: rgba(191, 200, 202, 0.34);
+  border: 2px solid #BFC8CA;
+  box-shadow: 0 0 16px rgba(191, 200, 202, 0.65);
+}
+.app-dock-startmenu-btn.is-pulsing .app-dock-startmenu-icon {
+  opacity: 1;
+  color: #BFC8CA;
+}
+.app-dock-startmenu-btn.is-open {
+  background-color: #BFC8CA;
+  border: 2px solid #BFC8CA;
+  box-shadow: 0 0 12px rgba(191, 200, 202, 0.55);
+}
+.app-dock-startmenu-btn.is-open .app-dock-startmenu-icon {
+  opacity: 1;
+  color: #394243;
+}
+
+window.dock-popover-overlay,
+.dock-popover-overlay,
+window.appdock-popover-overlay,
+.appdock-popover-overlay {
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+}
+window.dock-popover-overlay decoration,
+.dock-popover-overlay decoration,
+window.appdock-popover-overlay decoration,
+.appdock-popover-overlay decoration {
+  border: none;
+  box-shadow: none;
+}
+
+.dock-popover-card-container {
+  background: transparent;
+}
+
+.dock-popover-card {
+  background-color: rgba(14, 14, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  -gtk-outline-radius: 8px;
+  padding: 10px;
+  box-shadow: none;
+  min-width: 250px;
+}
+
+.dock-popover-header {
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(116, 118, 118, 0.15);
+}
+.dock-popover-header .dock-popover-title {
+  font-size: 12px;
+  color: #E5E5E6;
+}
+.dock-popover-header .dock-popover-close-btn {
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: rgba(229, 229, 230, 0.6);
+}
+.dock-popover-header .dock-popover-close-btn:hover {
+  color: #E5E5E6;
+  background-color: rgba(23.7282714504%, 23.7282714504%, 23.813099708%, 0.813);
+}
+
+.dock-popover-scrollable {
+  min-height: 36px;
+}
+.dock-popover-scrollable scrollbar,
+.dock-popover-scrollable scrollbar * {
+  opacity: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dock-window-card {
+  background-color: rgba(191, 200, 202, 0.15);
+  border-radius: 8px;
+  -gtk-outline-radius: 8px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  min-width: 145px;
+  min-height: 85px;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.dock-window-card:hover {
+  background-color: rgba(191, 200, 202, 0.25);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.dock-window-card.card-active {
+  background-color: rgba(191, 200, 202, 0.35);
+  border-color: rgba(191, 200, 202, 0.8);
+}
+.dock-window-card.card-minimized {
+  opacity: 0.85;
+  background-color: rgba(191, 200, 202, 0.1);
+}
+.dock-window-card .dock-window-card-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #C8D2D4;
+}
+
+.dock-card-topbar {
+  padding-bottom: 2px;
+}
+
+.dock-preview-snapshot {
+  min-height: 52px;
+  border-radius: 6px;
+}
+
+.dock-preview-content {
+  min-height: 52px;
+}
+.dock-preview-content .dock-preview-icon {
+  opacity: 0.9;
+}
+
+.dock-preview-badge {
+  font-size: 8px;
+  font-weight: bold;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background-color: rgba(18, 20, 20, 0);
+}
+.dock-preview-badge.status-active {
+  color: #BFC8CA;
+  background-color: rgba(191, 200, 202, 0.2);
+}
+.dock-preview-badge.status-minimized {
+  color: #f1fa8c;
+  background-color: rgba(241, 250, 140, 0.2);
+}
+.dock-preview-badge.status-running {
+  color: rgba(200, 210, 212, 0.7);
+}
+
+.dock-window-action-btn {
+  background: transparent;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: rgba(200, 210, 212, 0.65);
+}
+.dock-window-action-btn:hover {
+  background: transparent;
+  background-color: rgba(200, 210, 212, 0.15);
+  color: #C8D2D4;
+}
+.dock-window-action-btn.dock-btn-close:hover {
+  background-color: rgba(255, 85, 85, 0.25);
+  color: #ff5555;
+}
+.dock-window-action-btn.dock-btn-stash:hover {
+  background-color: rgba(155, 158, 159, 0.25);
+  color: #9B9E9F;
+}
+.dock-window-action-btn.dock-btn-pop:hover {
+  background-color: rgba(191, 200, 202, 0.25);
+  color: #BFC8CA;
+}
+
+.dock-popover-new-btn,
+.dock-popover-action-btn {
+  padding: 6px 8px;
+  border-radius: 6px;
+  -gtk-outline-radius: 6px;
+  background-color: rgba(10.4705882353%, 11.2549019608%, 11.2549019608%, 0);
+  color: #E5E5E6;
+  font-size: 11px;
+  font-weight: 500;
+}
+.dock-popover-new-btn:hover,
+.dock-popover-action-btn:hover {
+  background-color: rgba(45.1789215686%, 45.6200980392%, 45.7916666667%, 0.325);
+}
+.dock-popover-new-btn:active,
+.dock-popover-action-btn:active {
+  background-color: rgba(60.9554367201%, 61.2406417112%, 61.4901960784%, 0.4);
+}
+
+.dock-popover-empty {
+  padding: 10px 6px;
+  font-size: 11px;
+  color: rgba(229, 229, 230, 0.55);
+}
+
+.dock-carrier-panel {
+  min-width: 392px;
+  padding: 16px;
+  border-radius: 22px;
+  -gtk-outline-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.dock-carrier-header {
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.dock-carrier-hero-icon {
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 12px;
+  background-color: rgba(191, 200, 202, 0.22);
+  color: #BFC8CA;
+  border: 1px solid rgba(191, 200, 202, 0.45);
+}
+
+.dock-carrier-header-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #E5E5E6;
+}
+
+.dock-carrier-header-sub {
+  font-size: 11px;
+  color: rgba(229, 229, 230, 0.58);
+}
+
+.dock-carrier-header-btn {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 99px;
+  background-color: rgba(10.4705882353%, 11.2549019608%, 11.2549019608%, 0);
+  color: rgba(229, 229, 230, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 140ms ease;
+}
+.dock-carrier-header-btn:hover {
+  background-color: rgba(191, 200, 202, 0.28);
+  color: #E5E5E6;
+}
+
+.dock-carrier-pill-btn {
+  padding: 5px 11px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: rgba(10.4705882353%, 11.2549019608%, 11.2549019608%, 0);
+  color: #E5E5E6;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.dock-carrier-pill-btn:hover {
+  background-color: rgba(191, 200, 202, 0.28);
+  border-color: rgba(191, 200, 202, 0.55);
+}
+.dock-carrier-pill-btn.btn-accent {
+  background-color: rgba(191, 200, 202, 0.24);
+  border-color: rgba(191, 200, 202, 0.55);
+  color: #C8D2D4;
+}
+
+.dock-carrier-body {
+  padding-bottom: 4px;
+}
+
+.dock-carrier-section-row {
+  padding: 0 2px;
+}
+
+.dock-carrier-section-title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: rgba(229, 229, 230, 0.58);
+}
+
+.dock-carrier-count-chip {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  background-color: rgba(10.4705882353%, 11.2549019608%, 11.2549019608%, 0);
+  color: rgba(229, 229, 230, 0.75);
+}
+
+.dock-carrier-item-card,
+.dock-carrier-app-card {
+  padding: 10px 12px;
+  border-radius: 15px;
+  -gtk-outline-radius: 15px;
+  background-color: rgba(10.4705882353%, 11.2549019608%, 11.2549019608%, 0);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.dock-carrier-item-card:hover,
+.dock-carrier-app-card:hover {
+  background-color: rgba(191, 200, 202, 0.18);
+  border-color: rgba(191, 200, 202, 0.5);
+}
+
+.dock-carrier-icon-pill,
+.dock-carrier-app-avatar {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #E5E5E6;
+}
+.dock-carrier-icon-pill.kind-image,
+.dock-carrier-app-avatar.kind-image {
+  background-color: rgba(191, 200, 202, 0.22);
+  color: #BFC8CA;
+}
+.dock-carrier-icon-pill.kind-link,
+.dock-carrier-app-avatar.kind-link {
+  background-color: rgba(155, 158, 159, 0.22);
+  color: #9B9E9F;
+}
+
+.dock-carrier-card-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #E5E5E6;
+}
+
+.dock-carrier-card-sub {
+  font-size: 10px;
+  color: rgba(229, 229, 230, 0.55);
+}
+
+.dock-carrier-mini-btn {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 9px;
+  background-color: rgba(255, 255, 255, 0.06);
+  color: rgba(229, 229, 230, 0.8);
+  border: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.dock-carrier-mini-btn:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #E5E5E6;
+}
+.dock-carrier-mini-btn.btn-accent:hover {
+  background-color: rgba(191, 200, 202, 0.35);
+  color: #BFC8CA;
+}
+.dock-carrier-mini-btn.btn-danger:hover {
+  background-color: rgba(255, 85, 85, 0.28);
+  color: #ff6e6e;
+}
+
+.dock-carrier-thumb-wrap {
+  border-radius: 11px;
+  background-color: rgba(0, 0, 0, 0.3);
+  padding: 6px;
+}
+
+.dock-carrier-empty-drop {
+  padding: 16px 12px;
+  border-radius: 14px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.dock-carrier-empty-icon {
+  color: rgba(229, 229, 230, 0.45);
+}
+
+.dock-carrier-empty-text {
+  font-size: 11px;
+  color: rgba(229, 229, 230, 0.55);
+}
+
+.dock-carrier-footer-btn {
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: rgba(10.4705882353%, 11.2549019608%, 11.2549019608%, 0);
+  color: #E5E5E6;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.dock-carrier-footer-btn:hover {
+  background-color: rgba(191, 200, 202, 0.25);
+  border-color: rgba(191, 200, 202, 0.55);
+}
+.dock-carrier-footer-btn.btn-accent {
+  background-color: rgba(191, 200, 202, 0.22);
+  border-color: rgba(191, 200, 202, 0.55);
+}
+
+.dock-bg {
+  border-radius: 1.705rem;
+  -gtk-outline-radius: 1.705rem;
+  box-shadow: 0px 2px 3px rgba(0, 0, 0, 0.45);
+  margin: 0.476rem;
+  background-color: rgba(14, 14, 14, 0.78);
+  padding: 0.682rem;
+}
+
+.dock-app-btn-animate {
+  transition-property: background-color;
+  transition-duration: 0.5s;
+}
+
+.dock-app-btn {
+  border-radius: 1.159rem;
+  -gtk-outline-radius: 1.159rem;
+  padding: 0.273rem;
+}
+
+.pinned-dock-app-btn {
+  border-radius: 1.159rem;
+  -gtk-outline-radius: 1.159rem;
+  padding: 0.273rem;
+  background-color: rgba(23.7282714504%, 23.7282714504%, 23.813099708%, 0.813);
+}
+
+.dock-app-btn:hover,
+.dock-app-btn:focus {
+  background-color: rgba(23.7282714504%, 23.7282714504%, 23.813099708%, 0.813);
+}
+
+.dock-app-btn:active {
+  background-color: rgba(30, 32, 32, 0.25);
+}
+
+.dock-app-icon {
+  min-width: 3.409rem;
+  min-height: 3.409rem;
+  font-size: 3.409rem;
+}
+
+.dock-separator {
+  min-width: 0.068rem;
+  background-color: #747676;
+}
+
+/*# sourceMappingURL=dock.css.map */

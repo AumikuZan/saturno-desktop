@@ -1,0 +1,779 @@
+// ~/.config/ags/scss/_appdock.scss
+
+$dock-bg-pad: 3px;   // aire entre el fondo y la píldora
+$dock-pad: 3px;      // aire entre la píldora y los iconos
+$dock-btn-gap: 2px;  // separación entre iconos
+
+window.appdock-window,
+.appdock-window {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    outline: none;
+
+    decoration {
+        border: none;
+        box-shadow: none;
+    }
+
+    // Fondo / barra de aplicaciones
+    .app-dock-bar,
+    .app-dock-bg {
+        min-width: 0;
+        min-height: 0;
+        margin: 0;
+        padding: $dock-bg-pad;
+        border-radius: 99px;
+        -gtk-outline-radius: 99px;
+        border: none;
+        box-shadow: none;
+        outline: none;
+        background-color: $appdockBarBg;
+
+        &.dock-docked {
+            border-radius: 0;
+            -gtk-outline-radius: 0;
+        }
+        &.dock-floating {
+            border-radius: 99px;
+            -gtk-outline-radius: 99px;
+        }
+    }
+
+    // Pastilla de apps
+    .app-dock-apps {
+        background-color: $appdockPillBg;
+        border-radius: 99px;
+        -gtk-outline-radius: 99px;
+        border: none;
+        box-shadow: none;
+        outline: none;
+        padding: $dock-pad;
+    }
+}
+
+// Contenedor scrolleable cinético sin barras molestas
+.app-dock-scrollable {
+    scrollbar,
+    scrollbar * {
+        opacity: 0;
+        min-width: 0;
+        min-height: 0;
+        border: none;
+        background: transparent;
+    }
+}
+
+.app-dock-btn {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: $dock-btn-gap;
+    border-radius: 12px;
+    -gtk-outline-radius: 12px;
+    border: 1px solid transparent;
+    box-shadow: none;
+    outline: none;
+    transition: background-color 150ms ease;
+
+    .app-dock-icon {
+        transition: opacity 150ms ease;
+    }
+
+    &.app-dock-btn-dragging {
+        background-color: transparentize($primary, 0.78);
+        border-color: transparentize($primary, 0.45);
+    }
+
+    // Celda original vacía mientras la app se arrastra flotando (sin transición de opacidad para no quedar fantasma al soltar)
+    &.app-dock-btn-ghost {
+        opacity: 0;
+        transition: none;
+        background-color: transparent;
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    &:hover {
+        background-color: $appdockBtnHover;
+    }
+    &:active {
+        background-color: $appdockBtnActive;
+    }
+    &:focus {
+        outline: none;
+    }
+
+    // Ventana Activa (con foco)
+    &.is-active {
+        background-color: transparentize($onLayer2, 0.85);
+    }
+
+    // Ventana Minimizada (en special:minimized)
+    &.is-minimized {
+        .app-dock-icon {
+            opacity: 0.55;
+        }
+        &:hover .app-dock-icon {
+            opacity: 0.95;
+        }
+    }
+}
+
+// Escenario determinista de slots y lienzo Cairo para arrastre fluido sin relayout
+.app-dock-stage,
+.app-dock-drag-canvas {
+    background: transparent;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    margin: 0;
+    padding: 0;
+}
+
+.app-dock-stage .app-dock-btn {
+    margin: 0;
+}
+
+// Indicadores Segmentados (1, 2, 3 ventanas)
+.app-dock-indicator {
+    .app-dock-segment {
+        border-radius: 2px;
+        transition: all 150ms ease;
+
+        &.seg-active {
+            background-color: $primary;
+        }
+        &.seg-running {
+            background-color: transparentize($onLayer2, 0.4);
+        }
+        &.seg-other-ws {
+            background-color: transparentize($onLayer2, 0.65);
+        }
+        &.seg-minimized {
+            background-color: mix($primary, #f1fa8c, 60%);
+        }
+    }
+
+    &.indicator-empty {
+        min-width: 0;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+    }
+
+    // 1 ventana: 1 barra continua
+    &.indicator-seg-1 {
+        .app-dock-segment {
+            min-width: 20px;
+            min-height: 4px;
+        }
+    }
+
+    // 2 ventanas: 2 barras con separación
+    &.indicator-seg-2 {
+        .app-dock-segment {
+            min-width: 9px;
+            min-height: 4px;
+            margin: 0 1px;
+        }
+    }
+
+    // 3 ventanas: 3 barras con separación
+    &.indicator-seg-3 {
+        .app-dock-segment {
+            min-width: 6px;
+            min-height: 4px;
+            margin: 0 1px;
+        }
+    }
+}
+
+// Adaptación de indicadores según posición en la pantalla
+.pos-bottom .app-dock-indicator {
+    margin-bottom: 2px;
+    margin-top: 0;
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.pos-top .app-dock-indicator {
+    margin-top: 2px;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.pos-left,
+.pos-right {
+    .app-dock-indicator {
+        margin-bottom: 0;
+        margin-top: 0;
+
+        &.indicator-seg-1 .app-dock-segment {
+            min-width: 4px;
+            min-height: 20px;
+        }
+        &.indicator-seg-2 .app-dock-segment {
+            min-width: 4px;
+            min-height: 9px;
+            margin: 1px 0;
+        }
+        &.indicator-seg-3 .app-dock-segment {
+            min-width: 4px;
+            min-height: 6px;
+            margin: 1px 0;
+        }
+    }
+}
+
+.pos-left .app-dock-indicator {
+    margin-left: 2px;
+    margin-right: 0;
+}
+
+.pos-right .app-dock-indicator {
+    margin-right: 2px;
+    margin-left: 0;
+}
+
+// Badge numérico para 4 o más ventanas
+.app-dock-badge {
+    min-width: 15px;
+    min-height: 15px;
+    border-radius: 99px;
+    background-color: $primary;
+    color: $onPrimary;
+    padding: 0 2px;
+    font-size: 9px;
+    margin-top: 1px;
+    margin-right: 1px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+// Botón de la Caja de Transferencia (Spacecarrier) - Icono como una app más (circular 44px)
+.app-dock-stash-btn {
+    border-radius: 99px;
+    -gtk-outline-radius: 99px;
+    min-width: 44px;
+    min-height: 44px;
+    margin: $dock-btn-gap;
+    border: none;
+    box-shadow: none;
+    background-color: transparent;
+    transition: background-color 150ms ease;
+
+    .app-dock-stash-icon {
+        opacity: 0.75;
+        transition: opacity 150ms ease, color 150ms ease;
+    }
+
+    &:hover {
+        background-color: $appdockBtnHover;
+
+        .app-dock-stash-icon {
+            opacity: 1;
+            color: $primary;
+        }
+    }
+
+    &.is-drag-target {
+        background-color: transparentize($primary, 0.65);
+        border: 1.5px solid $primary;
+        box-shadow: 0 0 14px transparentize($primary, 0.35);
+
+        .app-dock-stash-icon {
+            opacity: 1;
+            color: $primary;
+        }
+    }
+
+    &.is-absorbed {
+        background-color: transparentize($secondary, 0.55);
+        border: 1.5px solid $secondary;
+    }
+
+    &:active {
+        background-color: $appdockBtnActive;
+    }
+
+    &.has-items {
+        background-color: transparentize($primary, 0.85);
+
+        .app-dock-stash-icon {
+            opacity: 1;
+            color: $primary;
+        }
+
+        .app-dock-stash-badge {
+            background-color: $primary;
+            color: $onPrimary;
+        }
+    }
+
+    .app-dock-stash-badge {
+        min-width: 14px;
+        min-height: 14px;
+        border-radius: 99px;
+        background-color: $primary;
+        color: $onPrimary;
+        padding: 0 3px;
+        font-size: 9px;
+        margin-top: 2px;
+        margin-right: 2px;
+    }
+}
+
+// Botón de Inicio animado (Turing Start Menu)
+.app-dock-startmenu-btn {
+    border: 2px solid transparent;
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 160ms ease;
+
+    .app-dock-startmenu-icon {
+        opacity: 0.92;
+        transition: opacity 120ms ease, color 140ms ease;
+    }
+
+    &:hover,
+    &.is-hovered {
+        background-color: transparentize($primary, 0.80);
+        border: 2px solid transparentize($primary, 0.48);
+        box-shadow: 0 0 10px transparentize($primary, 0.65);
+
+        .app-dock-startmenu-icon {
+            opacity: 1;
+            color: $primary;
+        }
+    }
+
+    &.is-pressed {
+        background-color: transparentize($primary, 0.58);
+        border: 2px solid $primary;
+        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.28);
+
+        .app-dock-startmenu-icon {
+            opacity: 1;
+            color: $primary;
+        }
+    }
+
+    &.is-pulsing {
+        background-color: transparentize($primary, 0.66);
+        border: 2px solid $primary;
+        box-shadow: 0 0 16px transparentize($primary, 0.35);
+
+        .app-dock-startmenu-icon {
+            opacity: 1;
+            color: $primary;
+        }
+    }
+
+    &.is-open {
+        background-color: $primary;
+        border: 2px solid $primary;
+        box-shadow: 0 0 12px transparentize($primary, 0.45);
+
+        .app-dock-startmenu-icon {
+            opacity: 1;
+            color: $onPrimary;
+        }
+    }
+}
+
+// Modal Popover Overlay (sin blur global)
+window.dock-popover-overlay,
+.dock-popover-overlay,
+window.appdock-popover-overlay,
+.appdock-popover-overlay {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+
+    decoration {
+        border: none;
+        box-shadow: none;
+    }
+}
+
+.dock-popover-card-container {
+    background: transparent;
+}
+
+// Tarjeta emergente (Window Picker y Stash Drawer) - Con bordes sutiles y limpios
+.dock-popover-card {
+    background-color: $layer0;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    -gtk-outline-radius: 8px;
+    padding: 10px;
+    box-shadow: none;
+    min-width: 250px;
+}
+
+.dock-popover-header {
+    padding-bottom: 6px;
+    border-bottom: 1px solid transparentize($outline, 0.85);
+
+    .dock-popover-title {
+        font-size: 12px;
+        color: $onLayer0;
+    }
+
+    .dock-popover-close-btn {
+        padding: 2px 6px;
+        border-radius: 4px;
+        color: transparentize($onLayer0, 0.4);
+
+        &:hover {
+            color: $onLayer0;
+            background-color: $layer0Hover;
+        }
+    }
+}
+
+.dock-popover-scrollable {
+    min-height: 36px;
+
+    scrollbar,
+    scrollbar * {
+        opacity: 0;
+        min-width: 0;
+        min-height: 0;
+    }
+}
+
+// Fila / Tarjeta de previsualización (Caja azul claro con bordes limpios)
+.dock-window-card {
+    background-color: transparentize($primary, 0.85);
+    border-radius: 8px;
+    -gtk-outline-radius: 8px;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    min-width: 145px;
+    min-height: 85px;
+    transition: background-color 150ms ease, border-color 150ms ease;
+
+    &:hover {
+        background-color: transparentize($primary, 0.75);
+        border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    &.card-active {
+        background-color: transparentize($primary, 0.65);
+        border-color: transparentize($primary, 0.2);
+    }
+
+    &.card-minimized {
+        opacity: 0.85;
+        background-color: transparentize($primary, 0.9);
+    }
+
+    .dock-window-card-title {
+        font-size: 11px;
+        font-weight: 600;
+        color: $onPrimaryContainer;
+    }
+}
+
+.dock-card-topbar {
+    padding-bottom: 2px;
+}
+
+// Miniatura de captura
+.dock-preview-snapshot {
+    min-height: 52px;
+    border-radius: 6px;
+}
+
+.dock-preview-content {
+    min-height: 52px;
+
+    .dock-preview-icon {
+        opacity: 0.9;
+    }
+}
+
+.dock-preview-badge {
+    font-size: 8px;
+    font-weight: bold;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background-color: transparentize($layer1, 0.3);
+
+    &.status-active {
+        color: $primary;
+        background-color: transparentize($primary, 0.8);
+    }
+    &.status-minimized {
+        color: #f1fa8c;
+        background-color: transparentize(#f1fa8c, 0.8);
+    }
+    &.status-running {
+        color: transparentize($onPrimaryContainer, 0.3);
+    }
+}
+
+// Botones de acción transparentes (Carrier y Cerrar)
+.dock-window-action-btn {
+    background: transparent;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 2px 4px;
+    border-radius: 4px;
+    color: transparentize($onPrimaryContainer, 0.35);
+
+    &:hover {
+        background: transparent;
+        background-color: transparentize($onPrimaryContainer, 0.85);
+        color: $onPrimaryContainer;
+    }
+
+    &.dock-btn-close:hover {
+        background-color: transparentize(#ff5555, 0.75);
+        color: #ff5555;
+    }
+
+    &.dock-btn-stash:hover {
+        background-color: transparentize($secondary, 0.75);
+        color: $secondary;
+    }
+
+    &.dock-btn-pop:hover {
+        background-color: transparentize($primary, 0.75);
+        color: $primary;
+    }
+}
+
+.dock-popover-new-btn,
+.dock-popover-action-btn {
+    padding: 6px 8px;
+    border-radius: 6px;
+    -gtk-outline-radius: 6px;
+    background-color: transparentize($layer2, 0.4);
+    color: $onLayer2;
+    font-size: 11px;
+    font-weight: 500;
+
+    &:hover {
+        background-color: $layer2Hover;
+    }
+    &:active {
+        background-color: $layer2Active;
+    }
+}
+
+.dock-popover-empty {
+    padding: 10px 6px;
+    font-size: 11px;
+    color: transparentize($onLayer0, 0.45);
+}
+
+// Panel completo del Carrier (estilo Centro de Notificaciones moderno)
+.dock-carrier-panel {
+    min-width: 392px;
+    padding: 16px;
+    border-radius: 22px;
+    -gtk-outline-radius: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.dock-carrier-header {
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.dock-carrier-hero-icon {
+    min-width: 38px;
+    min-height: 38px;
+    border-radius: 12px;
+    background-color: transparentize($primary, 0.78);
+    color: $primary;
+    border: 1px solid transparentize($primary, 0.55);
+}
+
+.dock-carrier-header-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: $onLayer0;
+}
+
+.dock-carrier-header-sub {
+    font-size: 11px;
+    color: transparentize($onLayer0, 0.42);
+}
+
+.dock-carrier-header-btn {
+    min-width: 30px;
+    min-height: 30px;
+    padding: 0;
+    border-radius: 99px;
+    background-color: transparentize($layer2, 0.4);
+    color: transparentize($onLayer0, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition: background-color 140ms ease;
+
+    &:hover {
+        background-color: transparentize($primary, 0.72);
+        color: $onLayer0;
+    }
+}
+
+.dock-carrier-pill-btn {
+    padding: 5px 11px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 600;
+    background-color: transparentize($layer2, 0.35);
+    color: $onLayer0;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: background-color 140ms ease, border-color 140ms ease;
+
+    &:hover {
+        background-color: transparentize($primary, 0.72);
+        border-color: transparentize($primary, 0.45);
+    }
+
+    &.btn-accent {
+        background-color: transparentize($primary, 0.76);
+        border-color: transparentize($primary, 0.45);
+        color: $onPrimaryContainer;
+    }
+}
+
+.dock-carrier-body {
+    padding-bottom: 4px;
+}
+
+.dock-carrier-section-row {
+    padding: 0 2px;
+}
+
+.dock-carrier-section-title {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    color: transparentize($onLayer0, 0.42);
+}
+
+.dock-carrier-count-chip {
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    font-size: 10px;
+    font-weight: 700;
+    background-color: transparentize($layer2, 0.35);
+    color: transparentize($onLayer0, 0.25);
+}
+
+.dock-carrier-item-card,
+.dock-carrier-app-card {
+    padding: 10px 12px;
+    border-radius: 15px;
+    -gtk-outline-radius: 15px;
+    background-color: transparentize($layer2, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: background-color 150ms ease, border-color 150ms ease;
+
+    &:hover {
+        background-color: transparentize($primary, 0.82);
+        border-color: transparentize($primary, 0.5);
+    }
+}
+
+.dock-carrier-icon-pill,
+.dock-carrier-app-avatar {
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: $onLayer0;
+
+    &.kind-image {
+        background-color: transparentize($primary, 0.78);
+        color: $primary;
+    }
+    &.kind-link {
+        background-color: transparentize($secondary, 0.78);
+        color: $secondary;
+    }
+}
+
+.dock-carrier-card-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: $onLayer0;
+}
+
+.dock-carrier-card-sub {
+    font-size: 10px;
+    color: transparentize($onLayer0, 0.45);
+}
+
+.dock-carrier-mini-btn {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    border-radius: 9px;
+    background-color: rgba(255, 255, 255, 0.06);
+    color: transparentize($onLayer0, 0.2);
+    border: none;
+    transition: background-color 140ms ease, color 140ms ease;
+
+    &:hover {
+        background-color: rgba(255, 255, 255, 0.16);
+        color: $onLayer0;
+    }
+    &.btn-accent:hover {
+        background-color: transparentize($primary, 0.65);
+        color: $primary;
+    }
+    &.btn-danger:hover {
+        background-color: transparentize(#ff5555, 0.72);
+        color: #ff6e6e;
+    }
+}
+
+.dock-carrier-thumb-wrap {
+    border-radius: 11px;
+    background-color: rgba(0, 0, 0, 0.3);
+    padding: 6px;
+}
+
+.dock-carrier-empty-drop {
+    padding: 16px 12px;
+    border-radius: 14px;
+    border: 1.5px dashed rgba(255, 255, 255, 0.14);
+    background-color: rgba(255, 255, 255, 0.03);
+}
+
+.dock-carrier-empty-icon {
+    color: transparentize($onLayer0, 0.55);
+}
+
+.dock-carrier-empty-text {
+    font-size: 11px;
+    color: transparentize($onLayer0, 0.45);
+}
+
+.dock-carrier-footer-btn {
+    padding: 8px 12px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    background-color: transparentize($layer2, 0.38);
+    color: $onLayer0;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: background-color 140ms ease, border-color 140ms ease;
+
+    &:hover {
+        background-color: transparentize($primary, 0.75);
+        border-color: transparentize($primary, 0.45);
+    }
+
+    &.btn-accent {
+        background-color: transparentize($primary, 0.78);
+        border-color: transparentize($primary, 0.45);
+    }
+}

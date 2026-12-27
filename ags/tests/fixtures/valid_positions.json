@@ -1,0 +1,24 @@
+{
+  "bar": {
+    "pos": "top",
+    "align": "center",
+    "fill": true,
+    "gap": 8,
+    "thickness": 48,
+    "pinned": [
+      "code",
+      "firefox"
+    ]
+  },
+  "dock": {
+    "pos": "bottom",
+    "align": "center",
+    "fill": true,
+    "gap": 8,
+    "thickness": 64,
+    "pinned": [
+      "kitty",
+      "dolphin"
+    ]
+  }
+}

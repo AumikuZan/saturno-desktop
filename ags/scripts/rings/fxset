@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# ~/.config/ags/scripts/rings/fxset
+# Anillo 2: Rendimiento vs Calidad Visual (Blur, Animaciones, Sombras y Liquid Glass en Turing.conf)
+export PATH="/run/wrappers/bin:$HOME/.local/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin:/run/current-system/sw/bin:$PATH"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TURING_CTL="$SCRIPT_DIR/turing-conf"
+PROFILE="$1"
+
+set_fx_kv() {
+    local key="$1"
+    local val="$2"
+    if hyprctl version >/dev/null 2>&1; then
+        hyprctl keyword "$key" "$val" >/dev/null 2>&1 || true
+    fi
+    "$TURING_CTL" set-kv FX "$key" "$val"
+}
+
+case "$PROFILE" in
+    performance|low|eco)
+        if hyprctl version >/dev/null 2>&1; then
+            hyprctl --batch "keyword decoration:blur:enabled 0 ; keyword decoration:shadow:enabled 0 ; keyword animations:enabled 0 ; keyword plugin:liquidglass:enabled 0 ; keyword plugin:dockfx:enabled 0 ; liquidglass damage" >/dev/null 2>&1 || true
+        fi
+        "$TURING_CTL" set-kv FX "decoration:blur:enabled" "0"
+        "$TURING_CTL" set-kv FX "decoration:shadow:enabled" "0"
+        "$TURING_CTL" set-kv FX "animations:enabled" "0"
+        "$TURING_CTL" set-kv DOCKFX "enabled" "0"
+        command -v ags >/dev/null 2>&1 && ags -r "globalThis.liquidGlass?.disable()" >/dev/null 2>&1 || true
+        echo "Perfil: RENDIMIENTO (Blur, animaciones, sombras, Liquid Glass y DockFX desactivadas)"
+        ;;
+    quality|high|fancy)
+        set_fx_kv "decoration:blur:enabled" "1"
+        set_fx_kv "decoration:shadow:enabled" "1"
+        set_fx_kv "animations:enabled" "1"
+        hyprctl keyword plugin:dockfx:enabled 1 >/dev/null 2>&1 || true
+        "$TURING_CTL" set-kv DOCKFX "enabled" "1"
+        echo "Perfil: CALIDAD VISUAL (Efectos completos activados)"
+        ;;
+    blur)
+        STATE="${2:-on}"
+        if [ "$STATE" = "on" ] || [ "$STATE" = "1" ] || [ "$STATE" = "true" ]; then
+            set_fx_kv "decoration:blur:enabled" "1"
+        else
+            set_fx_kv "decoration:blur:enabled" "0"
+        fi
+        ;;
+    shadow|shadows)
+        STATE="${2:-on}"
+        if [ "$STATE" = "on" ] || [ "$STATE" = "1" ] || [ "$STATE" = "true" ]; then
+            set_fx_kv "decoration:shadow:enabled" "1"
+        else
+            set_fx_kv "decoration:shadow:enabled" "0"
+        fi
+        ;;
+    anim|animations)
+        STATE="${2:-on}"
+        if [ "$STATE" = "on" ] || [ "$STATE" = "1" ] || [ "$STATE" = "true" ]; then
+            set_fx_kv "animations:enabled" "1"
+        else
+            set_fx_kv "animations:enabled" "0"
+        fi
+        ;;
+    glass|liquidglass)
+        STATE="${2:-toggle}"
+        SO_PATH="$HOME/.config/ags/plugins/liquidglass/build/libliquidglass.so"
+        if [ -f "$SO_PATH" ] && hyprctl version >/dev/null 2>&1; then
+            if ! hyprctl plugin list 2>/dev/null | grep -q "hypr-liquidglass"; then
+                hyprctl plugin load "$SO_PATH" 2>/dev/null || true
+            fi
+        fi
+
+        case "$STATE" in
+            on|enable|1)
+                hyprctl --batch "keyword plugin:liquidglass:enabled 1 ; liquidglass damage" 2>/dev/null || true
+                command -v ags >/dev/null 2>&1 && ags -r "globalThis.liquidGlass?.enable()" 2>/dev/null || true
+                echo "Liquid Glass: ACTIVADO"
+                ;;
+            off|disable|0)
+                hyprctl --batch "keyword plugin:liquidglass:enabled 0 ; liquidglass damage" 2>/dev/null || true
+                command -v ags >/dev/null 2>&1 && ags -r "globalThis.liquidGlass?.disable()" 2>/dev/null || true
+                echo "Liquid Glass: DESACTIVADO"
+                ;;
+            clear|lens)
+                hyprctl --batch "keyword plugin:liquidglass:enabled 1 ; keyword plugin:liquidglass:material 0 ; keyword plugin:liquidglass:frost 0 ; keyword plugin:liquidglass:refraction 78 ; keyword plugin:liquidglass:dispersion 48 ; liquidglass damage" 2>/dev/null || true
+                command -v ags >/dev/null 2>&1 && ags -r "globalThis.liquidGlass?.setPreset('clear')" 2>/dev/null || true
+                echo "Liquid Glass: PRESET LENTE CLARA (0% frost)"
+                ;;
+            frosted|frost)
+                hyprctl --batch "keyword plugin:liquidglass:enabled 1 ; keyword plugin:liquidglass:material 0 ; keyword plugin:liquidglass:frost 78 ; keyword plugin:liquidglass:refraction 68 ; keyword plugin:liquidglass:dispersion 40 ; liquidglass damage" 2>/dev/null || true
+                command -v ags >/dev/null 2>&1 && ags -r "globalThis.liquidGlass?.setPreset('frosted')" 2>/dev/null || true
+                echo "Liquid Glass: PRESET ESMERILADO (78% frost)"
+                ;;
+            mineral|crystal|quartz)
+                hyprctl --batch "keyword plugin:liquidglass:enabled 1 ; keyword plugin:liquidglass:material 1 ; keyword plugin:liquidglass:frost 68 ; keyword plugin:liquidglass:refraction 76 ; keyword plugin:liquidglass:dispersion 58 ; keyword plugin:liquidglass:grain 68 ; liquidglass damage" 2>/dev/null || true
+                command -v ags >/dev/null 2>&1 && ags -r "globalThis.liquidGlass?.setPreset('mineral')" 2>/dev/null || true
+                echo "Material Engine: PRESET MINERAL CRISTALINO (Voronoi Quartz/Mica/Jade)"
+                ;;
+            custom|shader)
+                hyprctl --batch "keyword plugin:liquidglass:enabled 1 ; keyword plugin:liquidglass:material 2 ; keyword plugin:liquidglass:grain 65 ; liquidglass reload" 2>/dev/null || true
+                command -v ags >/dev/null 2>&1 && ags -r "globalThis.liquidGlass?.setPreset('custom')" 2>/dev/null || true
+                echo "Material Engine: CUSTOM SHADER (~/.config/ags/materials/custom.frag)"
+                ;;
+            reload)
+                hyprctl liquidglass reload 2>/dev/null || true
+                echo "Material Engine: custom.frag recargado en caliente"
+                ;;
+            grain)
+                VAL="${3:-68}"
+                hyprctl --batch "keyword plugin:liquidglass:grain $VAL ; liquidglass damage" 2>/dev/null || true
+                command -v ags >/dev/null 2>&1 && ags -r "globalThis.liquidGlass?.setParam('grain', $VAL)" 2>/dev/null || true
+                echo "Material Engine: Grain = $VAL"
+                ;;
+            toggle|*)
+                command -v ags >/dev/null 2>&1 && ags -r "globalThis.liquidGlass?.toggle()" 2>/dev/null || true
+                echo "Liquid Glass: ALTERNADO"
+                ;;
+        esac
+        ;;
+    dockfx)
+        STATE="${2:-status}"
+        SO_PATH="$HOME/.config/ags/plugins/dockfx/build/libdockfx.so"
+        if [ -f "$SO_PATH" ] && hyprctl version >/dev/null 2>&1; then
+            if ! hyprctl plugin list 2>/dev/null | grep -q "hypr-dockfx"; then
+                hyprctl plugin load "$SO_PATH" 2>/dev/null || true
+                command -v ags >/dev/null 2>&1 && timeout 1.5 ags -r "globalThis.syncDockFxGeometry?.()" >/dev/null 2>&1 || true
+            fi
+        fi
+
+        case "$STATE" in
+            on|enable|1)
+                hyprctl keyword plugin:dockfx:enabled 1 >/dev/null 2>&1 || true
+                "$TURING_CTL" set-kv DOCKFX "enabled" "1"
+                echo "DockFX: ACTIVADO"
+                ;;
+            off|disable|0)
+                hyprctl keyword plugin:dockfx:enabled 0 >/dev/null 2>&1 || true
+                "$TURING_CTL" set-kv DOCKFX "enabled" "0"
+                echo "DockFX: DESACTIVADO"
+                ;;
+            genie|scale|suction|fold|elastic|beam)
+                hyprctl --batch "keyword plugin:dockfx:enabled 1 ; keyword plugin:dockfx:style $STATE" >/dev/null 2>&1 || true
+                "$TURING_CTL" set-kv DOCKFX "enabled" "1"
+                "$TURING_CTL" set-kv DOCKFX "style" "$STATE"
+                echo "DockFX: estilo '$STATE' activado"
+                ;;
+            style)
+                STYLE_ID="${3:-genie}"
+                hyprctl --batch "keyword plugin:dockfx:enabled 1 ; keyword plugin:dockfx:style $STYLE_ID" >/dev/null 2>&1 || true
+                "$TURING_CTL" set-kv DOCKFX "enabled" "1"
+                "$TURING_CTL" set-kv DOCKFX "style" "$STYLE_ID"
+                echo "DockFX: estilo '$STYLE_ID' activado"
+                ;;
+            open-style)
+                OSTYLE="${3:-inherit}"
+                if [ "$OSTYLE" = "inherit" ] || [ "$OSTYLE" = "default" ] || [ -z "$OSTYLE" ]; then
+                    hyprctl keyword plugin:dockfx:open_style "" >/dev/null 2>&1 || true
+                    "$TURING_CTL" set-kv DOCKFX "open_style" ""
+                    echo "DockFX: estilo de apertura heredado del principal"
+                else
+                    hyprctl keyword plugin:dockfx:open_style "$OSTYLE" >/dev/null 2>&1 || true
+                    "$TURING_CTL" set-kv DOCKFX "open_style" "$OSTYLE"
+                    echo "DockFX: estilo de apertura '$OSTYLE' activado"
+                fi
+                ;;
+            list)
+                hyprctl dockfx list 2>/dev/null || echo "DockFX plugin no cargado"
+                ;;
+            speed|duration)
+                MS="${3:-340}"
+                if [[ "$MS" =~ ^[0-9]+$ ]] && [ "$MS" -ge 80 ] && [ "$MS" -le 1500 ]; then
+                    OPEN_MS=$(( MS > 100 ? MS - 20 : MS ))
+                    hyprctl --batch "keyword plugin:dockfx:duration_ms $MS ; keyword plugin:dockfx:open_duration_ms $OPEN_MS" >/dev/null 2>&1 || true
+                    "$TURING_CTL" set-kv DOCKFX "duration_ms" "$MS"
+                    "$TURING_CTL" set-kv DOCKFX "open_duration_ms" "$OPEN_MS"
+                    echo "DockFX: duración = ${MS}ms (apertura ${OPEN_MS}ms)"
+                else
+                    echo "Uso: fxset dockfx speed <80..1500>"
+                    exit 1
+                fi
+                ;;
+            status|*)
+                hyprctl dockfx status 2>/dev/null || echo "DockFX plugin no cargado"
+                ;;
+        esac
+        ;;
+    *)
+        echo "Uso: fxset {performance|quality|blur {on|off}|shadow {on|off}|anim {on|off}|glass {on|off|clear|frosted|mineral|custom|reload|grain <0-100>|toggle}|dockfx {on|off|genie|scale|suction|fold|elastic|beam|style <id>|open-style <id|inherit>|list|speed <ms>|status}}"
+        exit 1
+        ;;
+esac

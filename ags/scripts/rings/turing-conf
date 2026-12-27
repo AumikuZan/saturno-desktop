@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Atomic section manager for ~/.config/hypr/Turing.conf."""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+SECTIONS = ("GEOMETRY", "WINDOWS", "APP_RULES", "HYPRBARS", "FX", "LIQUIDGLASS", "DOCKFX")
+
+DEFAULT_BODIES: dict[str, str] = {
+    "GEOMETRY": "# Anillo 0: Geometría y layout (hyprset)",
+    "WINDOWS": (
+        "# Anillo 0: Modo flotante / mosaico global (floatset)\n"
+        "windowrulev2 = tile, class:.*\n"
+        "windowrulev2 = float, class:^(dev\\.saturno\\.Settings\\.Standalone.*)$\n"
+        "windowrulev2 = size 36% 72%, class:^(dev\\.saturno\\.Settings\\.Standalone.*)$\n"
+        "windowrulev2 = center, class:^(dev\\.saturno\\.Settings\\.Standalone.*)$"
+    ),
+    "APP_RULES": "# Anillo 0: Reglas por aplicación (Saturno Settings)",
+    "HYPRBARS": "# Anillo 0: Coarsarius Bar Plugin",
+    "FX": "# Anillo 2: Efectos de composición (fxset)",
+    "LIQUIDGLASS": (
+        "# Anillo 2: Liquid Glass 2.0\n"
+        "plugin {\n"
+        "    liquidglass {\n"
+        "        enabled = 0\n"
+        "        layers = 1\n"
+        "        windows = 0\n"
+        "        material = 0\n"
+        "        frost = 0\n"
+        "        refraction = 78\n"
+        "        dispersion = 48\n"
+        "        bevel = 24\n"
+        "        rim = 82\n"
+        "        vibrancy = 26\n"
+        "        grain = 40\n"
+        "        tint_alpha = 3\n"
+        "    }\n"
+        "}"
+    ),
+    "DOCKFX": (
+        "# Anillo 2: DockFX (Animaciones GPU apertura, minimización y caja desde/hacia el dock)\n"
+        "plugin {\n"
+        "    dockfx {\n"
+        "        enabled = 1\n"
+        "        style = genie\n"
+        "        open_style = \n"
+        "        duration_ms = 340\n"
+        "        open_duration_ms = 380\n"
+        "        open_anim = 1\n"
+        "        minimize_anim = 1\n"
+        "        restore_anim = 1\n"
+        "        stash_anim = 1\n"
+        "        sheen = 35\n"
+        "        curve_strength = 85\n"
+        "    }\n"
+        "}"
+    ),
+}
+
+
+def get_conf_path() -> Path:
+    env_override = os.environ.get("TURING_CONF")
+    if env_override:
+        return Path(env_override).expanduser()
+    xdg = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+    return xdg / "hypr" / "Turing.conf"
+
+
+def parse_sections(text: str) -> dict[str, str]:
+    parsed: dict[str, str] = {}
+    for sec in SECTIONS:
+        pattern = re.compile(
+            rf"^# >>> TURING:{sec}\s*\n(.*?)^# <<< TURING:{sec}\s*$",
+            re.MULTILINE | re.DOTALL,
+        )
+        m = pattern.search(text)
+        if m:
+            parsed[sec] = m.group(1).strip("\n")
+    return parsed
+
+
+def render_document(bodies: dict[str, str]) -> str:
+    parts = [
+        "# =============================================================================",
+        "# Turing Linux — Configuración Unificada de Anillos y Efectos (Turing.conf)",
+        "# Gestionado automáticamente por scripts/rings/*, AGS LiquidGlass y saturno-settings",
+        "# =============================================================================",
+        "",
+    ]
+    for sec in SECTIONS:
+        body = bodies.get(sec, DEFAULT_BODIES.get(sec, "")).strip("\n")
+        parts.append(f"# >>> TURING:{sec}")
+        if body:
+            parts.append(body)
+        parts.append(f"# <<< TURING:{sec}")
+        parts.append("")
+    return "\n".join(parts)
+
+
+def atomic_write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".Turing.conf.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def load_bodies(path: Path) -> dict[str, str]:
+    existing = parse_sections(path.read_text(encoding="utf-8", errors="ignore")) if path.exists() else {}
+    merged: dict[str, str] = {}
+    for sec in SECTIONS:
+        merged[sec] = existing.get(sec, DEFAULT_BODIES[sec])
+    return merged
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        print("Uso: turing-conf {init|get-section <SEC>|set-section <SEC>|set-kv <SEC> <key> <val>}", file=sys.stderr)
+        return 1
+
+    cmd = argv[1]
+    conf_path = get_conf_path()
+    bodies = load_bodies(conf_path)
+
+    if cmd == "init":
+        atomic_write(conf_path, render_document(bodies))
+        return 0
+
+    if cmd == "get-section":
+        if len(argv) < 3 or argv[2] not in SECTIONS:
+            print(f"Sección inválida. Válidas: {', '.join(SECTIONS)}", file=sys.stderr)
+            return 2
+        print(bodies[argv[2]])
+        return 0
+
+    if cmd == "set-section":
+        if len(argv) < 3 or argv[2] not in SECTIONS:
+            print(f"Sección inválida. Válidas: {', '.join(SECTIONS)}", file=sys.stderr)
+            return 2
+        bodies[argv[2]] = sys.stdin.read().strip("\n")
+        atomic_write(conf_path, render_document(bodies))
+        return 0
+
+    if cmd == "set-kv":
+        if len(argv) < 5 or argv[2] not in SECTIONS:
+            print("Uso: turing-conf set-kv <SECTION> <key> <value>", file=sys.stderr)
+            return 2
+        sec, key, val = argv[2], argv[3], argv[4]
+        lines = bodies[sec].splitlines()
+        key_re = re.compile(rf"^\s*{re.escape(key)}\s*=")
+        replaced = False
+        new_lines: list[str] = []
+        for line in lines:
+            if key_re.match(line):
+                indent = line[:len(line) - len(line.lstrip())]
+                new_lines.append(f"{indent}{key} = {val}")
+                replaced = True
+            else:
+                new_lines.append(line)
+        if not replaced:
+            # Insert inside the innermost `{ ... }` block when present (e.g. LIQUIDGLASS, DOCKFX)
+            insert_idx = None
+            inner_indent = ""
+            depth = 0
+            best_depth = 0
+            for i, line in enumerate(lines):
+                st = line.strip()
+                if st.endswith("{"):
+                    depth += 1
+                elif st == "}":
+                    if depth >= best_depth and depth > 0:
+                        best_depth = depth
+                        insert_idx = i
+                        close_indent = line[:len(line) - len(line.lstrip())]
+                        inner_indent = close_indent + "    "
+                    depth = max(0, depth - 1)
+            if insert_idx is not None:
+                for j in range(insert_idx - 1, -1, -1):
+                    st = lines[j].strip()
+                    if st.endswith("{"):
+                        break
+                    if "=" in st and not st.startswith("#"):
+                        inner_indent = lines[j][:len(lines[j]) - len(lines[j].lstrip())]
+                        break
+                new_lines.insert(insert_idx, f"{inner_indent}{key} = {val}")
+            else:
+                new_lines.append(f"{key} = {val}")
+        bodies[sec] = "\n".join(new_lines)
+        atomic_write(conf_path, render_document(bodies))
+        return 0
+
+    print(f"Subcomando desconocido: {cmd}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

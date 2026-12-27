@@ -1,0 +1,266 @@
+window.mode-sekaipop .bar-bg,
+window.mode-sekaipop .bar-bg-focus,
+.mode-sekaipop .bar-bg,
+.mode-sekaipop .bar-bg-focus {
+  background-color: #121414;
+  color: #E5E5E6;
+  border: 2px solid #0b0c12;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22), 0 3px 0 #0b0c12;
+  margin-bottom: 3px;
+}
+window.mode-sekaipop .bar-bg.bar-floating,
+window.mode-sekaipop .bar-bg-focus.bar-floating,
+.mode-sekaipop .bar-bg.bar-floating,
+.mode-sekaipop .bar-bg-focus.bar-floating {
+  border-radius: 16px;
+  -gtk-outline-radius: 16px;
+}
+window.mode-sekaipop .bar-bg.bar-docked,
+window.mode-sekaipop .bar-bg-focus.bar-docked,
+.mode-sekaipop .bar-bg.bar-docked,
+.mode-sekaipop .bar-bg-focus.bar-docked {
+  border-radius: 0;
+  -gtk-outline-radius: 0;
+  box-shadow: inset 0 -1.5px 0 rgba(255, 251, 240, 0.22), 0 3px 0 #0b0c12;
+}
+window.mode-sekaipop .bar-group,
+.mode-sekaipop .bar-group {
+  background-color: #1e2020;
+  color: #E5E5E6;
+  border: 2px solid #0b0c12;
+  border-radius: 12px;
+  -gtk-outline-radius: 12px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22), 0 2px 0 #0b0c12;
+}
+window.mode-sekaipop .bar-group-round,
+.mode-sekaipop .bar-group-round {
+  border-radius: 99px;
+  -gtk-outline-radius: 99px;
+}
+window.mode-sekaipop .bar-ws-btn,
+.mode-sekaipop .bar-ws-btn {
+  font-weight: 800;
+  border-radius: 9px;
+  -gtk-outline-radius: 9px;
+  border: 1.5px solid transparent;
+  text-shadow: none;
+  transition: background-color 110ms ease, box-shadow 110ms ease;
+}
+window.mode-sekaipop .bar-ws-btn:hover,
+.mode-sekaipop .bar-ws-btn:hover {
+  background-color: rgb(21.8666666667%, 23.0901960784%, 23.2156862745%);
+  border: 1.5px solid #0b0c12;
+  box-shadow: inset 0 0 0 1px rgba(255, 251, 240, 0.22), 0 1px 0 #0b0c12;
+}
+window.mode-sekaipop .bar-ws-btn.active, window.mode-sekaipop .bar-ws-btn:focus,
+.mode-sekaipop .bar-ws-btn.active,
+.mode-sekaipop .bar-ws-btn:focus {
+  background-color: #BFC8CA;
+  color: #394243;
+  border: 2px solid #0b0c12;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 253, 248, 0.55), 0 2px 0 #0b0c12;
+}
+window.mode-sekaipop .bar-ws-btn:active,
+.mode-sekaipop .bar-ws-btn:active {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 253, 248, 0.55), 0 0 0 #0b0c12;
+}
+window.mode-sekaipop .bar-clock-box,
+window.mode-sekaipop .bar-batt,
+window.mode-sekaipop .bar-music-box,
+window.mode-sekaipop .bar-statusicons,
+.mode-sekaipop .bar-clock-box,
+.mode-sekaipop .bar-batt,
+.mode-sekaipop .bar-music-box,
+.mode-sekaipop .bar-statusicons {
+  font-weight: 700;
+}
+window.mode-sekaipop .app-dock-startmenu-btn,
+window.mode-sekaipop .app-dock-stash-btn,
+.mode-sekaipop .app-dock-startmenu-btn,
+.mode-sekaipop .app-dock-stash-btn {
+  background-color: #BFC8CA;
+  color: #394243;
+  border: 2px solid #0b0c12;
+  border-radius: 12px;
+  -gtk-outline-radius: 12px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 253, 248, 0.55), 0 2px 0 #0b0c12;
+  transition: background-color 120ms ease, box-shadow 90ms ease;
+}
+window.mode-sekaipop .app-dock-startmenu-btn .app-dock-startmenu-icon,
+window.mode-sekaipop .app-dock-stash-btn .app-dock-startmenu-icon,
+.mode-sekaipop .app-dock-startmenu-btn .app-dock-startmenu-icon,
+.mode-sekaipop .app-dock-stash-btn .app-dock-startmenu-icon {
+  color: #394243;
+  opacity: 1;
+}
+window.mode-sekaipop .app-dock-startmenu-btn:hover, window.mode-sekaipop .app-dock-startmenu-btn.is-hovered,
+window.mode-sekaipop .app-dock-stash-btn:hover,
+window.mode-sekaipop .app-dock-stash-btn.is-hovered,
+.mode-sekaipop .app-dock-startmenu-btn:hover,
+.mode-sekaipop .app-dock-startmenu-btn.is-hovered,
+.mode-sekaipop .app-dock-stash-btn:hover,
+.mode-sekaipop .app-dock-stash-btn.is-hovered {
+  background-color: rgb(78.4156862745%, 81.4509803922%, 82.1254901961%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 253, 248, 0.55), 0 3px 0 #0b0c12;
+}
+window.mode-sekaipop .app-dock-startmenu-btn:active, window.mode-sekaipop .app-dock-startmenu-btn.is-pressed,
+window.mode-sekaipop .app-dock-stash-btn:active,
+window.mode-sekaipop .app-dock-stash-btn.is-pressed,
+.mode-sekaipop .app-dock-startmenu-btn:active,
+.mode-sekaipop .app-dock-startmenu-btn.is-pressed,
+.mode-sekaipop .app-dock-stash-btn:active,
+.mode-sekaipop .app-dock-stash-btn.is-pressed {
+  background-color: rgb(66.431372549%, 69.5843137255%, 70.5568627451%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 253, 248, 0.55), 0 0 0 #0b0c12;
+}
+window.mode-sekaipop .app-dock-startmenu-btn.is-pulsing,
+window.mode-sekaipop .app-dock-stash-btn.is-pulsing,
+.mode-sekaipop .app-dock-startmenu-btn.is-pulsing,
+.mode-sekaipop .app-dock-stash-btn.is-pulsing {
+  background-color: rgb(80.9254901961%, 83.6078431373%, 84.2039215686%);
+  box-shadow: inset 0 0 0 2px #ffffff, 0 3px 0 #0b0c12;
+}
+window.mode-sekaipop .app-dock-startmenu-btn.is-open,
+window.mode-sekaipop .app-dock-stash-btn.is-open,
+.mode-sekaipop .app-dock-startmenu-btn.is-open,
+.mode-sekaipop .app-dock-stash-btn.is-open {
+  background-color: #EFF8FF;
+  color: #466170;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 253, 248, 0.55), 0 1px 0 #0b0c12;
+}
+window.mode-sekaipop .app-dock-startmenu-btn.is-open .app-dock-startmenu-icon,
+window.mode-sekaipop .app-dock-stash-btn.is-open .app-dock-startmenu-icon,
+.mode-sekaipop .app-dock-startmenu-btn.is-open .app-dock-startmenu-icon,
+.mode-sekaipop .app-dock-stash-btn.is-open .app-dock-startmenu-icon {
+  color: #466170;
+}
+window.mode-sekaipop .app-dock-bar,
+window.mode-sekaipop .app-dock-bg,
+.mode-sekaipop .app-dock-bar,
+.mode-sekaipop .app-dock-bg {
+  background-color: #121414;
+  border: 2px solid #0b0c12;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22), 0 4px 0 #0b0c12;
+  margin-bottom: 4px;
+}
+window.mode-sekaipop .app-dock-bar.dock-floating,
+window.mode-sekaipop .app-dock-bg.dock-floating,
+.mode-sekaipop .app-dock-bar.dock-floating,
+.mode-sekaipop .app-dock-bg.dock-floating {
+  border-radius: 20px;
+  -gtk-outline-radius: 20px;
+}
+window.mode-sekaipop .app-dock-bar.dock-docked,
+window.mode-sekaipop .app-dock-bg.dock-docked,
+.mode-sekaipop .app-dock-bar.dock-docked,
+.mode-sekaipop .app-dock-bg.dock-docked {
+  border-radius: 0;
+  -gtk-outline-radius: 0;
+}
+window.mode-sekaipop .app-dock-apps,
+.mode-sekaipop .app-dock-apps {
+  background-color: #1e2020;
+  border: 2px solid #0b0c12;
+  border-radius: 15px;
+  -gtk-outline-radius: 15px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22);
+}
+window.mode-sekaipop .app-dock-btn,
+.mode-sekaipop .app-dock-btn {
+  border-radius: 12px;
+  -gtk-outline-radius: 12px;
+  border: 2px solid transparent;
+  transition: background-color 110ms ease, box-shadow 110ms ease;
+}
+window.mode-sekaipop .app-dock-btn:hover,
+.mode-sekaipop .app-dock-btn:hover {
+  background-color: rgb(21.8666666667%, 23.0901960784%, 23.2156862745%);
+  border: 2px solid #0b0c12;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22), 0 2px 0 #0b0c12;
+}
+window.mode-sekaipop .app-dock-btn:active,
+.mode-sekaipop .app-dock-btn:active {
+  background-color: #BFC8CA;
+  color: #394243;
+  border: 2px solid #0b0c12;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 253, 248, 0.55), 0 0 0 #0b0c12;
+}
+window.mode-sekaipop .app-dock-btn.is-active,
+.mode-sekaipop .app-dock-btn.is-active {
+  background-color: #3F484A;
+  color: #C8D2D4;
+  border: 2px solid #0b0c12;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22), 0 2px 0 #0b0c12;
+}
+window.mode-sekaipop .dock-popover-card,
+.mode-sekaipop .dock-popover-card {
+  background-color: #121414;
+  border: 2px solid #0b0c12;
+  border-radius: 16px;
+  -gtk-outline-radius: 16px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22), 0 4px 0 #0b0c12;
+}
+window.mode-sekaipop .sidebar-right,
+window.mode-sekaipop .sidebar-left,
+.mode-sekaipop .sidebar-right,
+.mode-sekaipop .sidebar-left {
+  background-color: #121414;
+  border: 2.5px solid #0b0c12;
+  border-radius: 20px;
+  -gtk-outline-radius: 20px;
+  box-shadow: inset 0 0 0 2px rgba(255, 251, 240, 0.22), 0 5px 0 #0b0c12;
+}
+window.mode-sekaipop .sidebar-group,
+window.mode-sekaipop .sidebar-group-nopad,
+window.mode-sekaipop .sidebar-togglesbox,
+window.mode-sekaipop .a16-qs-tile,
+window.mode-sekaipop .a16-sliders-card,
+window.mode-sekaipop .a16-quick-card,
+.mode-sekaipop .sidebar-group,
+.mode-sekaipop .sidebar-group-nopad,
+.mode-sekaipop .sidebar-togglesbox,
+.mode-sekaipop .a16-qs-tile,
+.mode-sekaipop .a16-sliders-card,
+.mode-sekaipop .a16-quick-card {
+  background-color: #1e2020;
+  border: 2px solid #0b0c12;
+  border-radius: 14px;
+  -gtk-outline-radius: 14px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22), 0 2px 0 #0b0c12;
+}
+window.mode-sekaipop .a16-qs-tile-active,
+window.mode-sekaipop .a16-pos-pill-active,
+.mode-sekaipop .a16-qs-tile-active,
+.mode-sekaipop .a16-pos-pill-active {
+  background-color: #BFC8CA;
+  color: #394243;
+  border: 2px solid #0b0c12;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 253, 248, 0.55), 0 2px 0 #0b0c12;
+}
+window.mode-sekaipop .osd-value,
+.mode-sekaipop .osd-value {
+  background-color: #121414;
+  color: #E5E5E6;
+  border: 2.5px solid #0b0c12;
+  border-radius: 16px;
+  -gtk-outline-radius: 16px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22), 0 4px 0 #0b0c12;
+}
+window.mode-sekaipop .overview-search-box,
+window.mode-sekaipop .overview-search-results,
+window.mode-sekaipop .overview-tasks,
+window.mode-sekaipop .notif-body,
+window.mode-sekaipop .popup-notif,
+.mode-sekaipop .overview-search-box,
+.mode-sekaipop .overview-search-results,
+.mode-sekaipop .overview-tasks,
+.mode-sekaipop .notif-body,
+.mode-sekaipop .popup-notif {
+  background-color: #121414;
+  border: 2px solid #0b0c12;
+  border-radius: 16px;
+  -gtk-outline-radius: 16px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 251, 240, 0.22), 0 4px 0 #0b0c12;
+}
+
+/*# sourceMappingURL=sekaipop.css.map */

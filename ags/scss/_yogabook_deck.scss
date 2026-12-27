@@ -1,0 +1,208 @@
+// ==============================================================================
+// Yoga Book 9i Digital Keyboard & Multi-Touch Trackpad Deck (eDP-2)
+// ==============================================================================
+
+.yb-deck-window {
+    background-color: transparent;
+}
+
+.yb-deck-root {
+    margin: 0.45rem 0.55rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 1.35rem;
+    background-color: transparentize($layer0, 0.06);
+    border: 1px solid transparentize($onLayer0, 0.88);
+}
+
+.yb-toolbar {
+    min-height: 2.2rem;
+    padding: 0.1rem 0.25rem;
+}
+
+.yb-brand-icon {
+    color: $primary;
+}
+
+.yb-brand-title {
+    @include titlefont;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: $onLayer0;
+    margin-right: 0.4rem;
+}
+
+.yb-chip-btn {
+    border-radius: 99px;
+    padding: 0.28rem 0.75rem;
+    background-color: $layer1;
+    color: $onLayer1;
+    font-size: 0.82rem;
+    font-weight: 600;
+
+    &:hover {
+        background-color: $layer2Hover;
+    }
+
+    &:active {
+        background-color: $layer2Active;
+    }
+}
+
+.yb-exit-btn {
+    background-color: $secondaryContainer;
+    color: $onSecondaryContainer;
+}
+
+.yb-rows-container {
+    min-height: 21.5rem;
+}
+
+.yb-side-by-side .yb-rows-container {
+    min-width: 56rem;
+}
+
+.yb-key {
+    border-radius: 0.68rem;
+    background-color: $layer1;
+    color: $onLayer1;
+    border: 1px solid transparentize($onLayer1, 0.9);
+    min-height: 3.15rem;
+    min-width: 2.6rem;
+    padding: 0.15rem 0.3rem;
+
+    &:hover {
+        background-color: $layer1Hover;
+    }
+}
+
+.yb-key-pressed,
+.yb-key:active {
+    background-color: $primary;
+    color: $onPrimary;
+
+    .yb-key-main,
+    .yb-key-sub {
+        color: $onPrimary;
+    }
+}
+
+.yb-key-latched {
+    background-color: $primaryContainer;
+    color: $onPrimaryContainer;
+    border-color: $primary;
+
+    .yb-key-main {
+        color: $onPrimaryContainer;
+    }
+}
+
+.yb-key-fn {
+    min-height: 2.05rem;
+    min-width: 2.2rem;
+
+    .yb-key-main {
+        font-size: 0.82rem;
+        font-weight: 600;
+    }
+}
+
+.yb-key-main {
+    font-size: 1.18rem;
+    font-weight: 600;
+    color: $onLayer1;
+}
+
+.yb-key-sub-box {
+    margin: 0.14rem 0.28rem 0 0;
+}
+
+.yb-key-sub {
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: transparentize($onLayer1, 0.35);
+}
+
+.yb-key-wide {
+    min-width: 5.2rem;
+}
+
+.yb-key-tab {
+    min-width: 4.6rem;
+}
+
+.yb-key-caps {
+    min-width: 5.4rem;
+}
+
+.yb-key-enter {
+    min-width: 6.2rem;
+    background-color: transparentize($primaryContainer, 0.25);
+}
+
+.yb-key-shift {
+    min-width: 5.8rem;
+}
+
+.yb-key-shift-r {
+    min-width: 3.6rem;
+}
+
+.yb-key-ctrl {
+    min-width: 4.1rem;
+}
+
+.yb-key-arrow {
+    min-width: 3.4rem;
+}
+
+.yb-key-space {
+    min-width: 14rem;
+}
+
+.yb-trackpad-module {
+    min-height: 11.5rem;
+}
+
+.yb-trackpad-surface {
+    border-radius: 1.05rem;
+    background-color: $layer1;
+    border: 1px solid transparentize($primary, 0.68);
+    min-height: 8.5rem;
+}
+
+.yb-trackpad-watermark {
+    color: transparentize($onLayer1, 0.72);
+}
+
+.yb-trackpad-hint {
+    font-size: 0.78rem;
+    color: transparentize($onLayer1, 0.58);
+}
+
+.yb-scroll-strip {
+    min-width: 3.1rem;
+    border-radius: 1.05rem;
+    background-color: $layer2;
+    border: 1px solid transparentize($onLayer1, 0.86);
+}
+
+.yb-scroll-label {
+    font-size: 0.85rem;
+    color: transparentize($onLayer1, 0.4);
+    margin: 0.2rem 0;
+}
+
+.yb-pad-btn {
+    min-height: 2.55rem;
+    border-radius: 0.75rem;
+    padding: 0.2rem 1rem;
+    background-color: $layer1;
+    color: $onLayer1;
+    font-size: 0.88rem;
+    font-weight: 600;
+    border: 1px solid transparentize($onLayer1, 0.9);
+
+    &:hover {
+        background-color: $layer2Hover;
+    }
+}

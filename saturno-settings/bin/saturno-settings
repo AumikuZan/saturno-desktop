@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Compatibility shim: the real launcher is generated declaratively by NixOS
+# (/etc/nixos/modules/turing-desktop.nix -> saturnoSettingsBin), which pins
+# python3 + pygobject, GI_TYPELIB_PATH and gtk4-layer-shell from /nix/store.
+exec /run/current-system/sw/bin/saturno-settings "$@"

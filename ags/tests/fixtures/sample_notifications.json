@@ -1,0 +1,39 @@
+{
+  "valid_standard": {
+    "id": 101,
+    "summary": "System Update",
+    "body": "All packages have been updated successfully.",
+    "urgency": "normal",
+    "actions": [
+      { "id": "restart", "label": "Restart Now" },
+      { "id": "later", "label": "Later" }
+    ],
+    "time": 1729920000,
+    "timeout": 5000
+  },
+  "critical": {
+    "id": 102,
+    "summary": "Low Battery Alert",
+    "body": "Battery level is below 5%. Connect charger immediately.",
+    "urgency": "critical",
+    "actions": [],
+    "time": 1729920100,
+    "timeout": 8000
+  },
+  "partial_missing_body": {
+    "id": 103,
+    "summary": "Screenshot Captured"
+  },
+  "malformed_markup_body": {
+    "id": 104,
+    "summary": "Incoming Message",
+    "body": "<b>Alice</b>: <i>Hello world!</i> &lt;script&gt;alert(1)&lt;/script&gt;\nLine 2 text."
+  },
+  "null_fields": {
+    "id": 105,
+    "summary": null,
+    "body": null,
+    "urgency": null,
+    "actions": null
+  }
+}

@@ -1,0 +1,322 @@
+/* empty */
+/* empty */
+.osd-music {
+  transition: 300ms cubic-bezier(0.1, 1, 0, 1);
+  box-shadow: 0px 2px 3px rgba(0, 0, 0, 0.45);
+  margin: 0.476rem;
+  margin-top: 0.313rem;
+  border-radius: 1.159rem;
+  -gtk-outline-radius: 1.159rem;
+  min-width: 29.659rem;
+  background-color: rgba(14, 14, 14, 0.78);
+  padding: 0rem 1.023rem;
+  background: linear-gradient(127deg, rgba(10.7529411765%, 11.231372549%, 11.4705882353%, 0.59), rgba(10.7529411765%, 11.231372549%, 11.4705882353%, 0.74) 70.71%), linear-gradient(217deg, rgba(36, 38, 39, 0.7), rgba(36, 38, 39, 0.85) 70.71%), radial-gradient(circle at 0% 100%, #393C3D 13%, rgba(0, 0, 0, 0) 100%), linear-gradient(336deg, rgba(57, 60, 61, 0.7), rgba(57, 60, 61, 0.85) 70.71%), linear-gradient(rgba(14, 14, 14, 0.78), rgba(14, 14, 14, 0.78));
+}
+
+.osd-music-cover-fallback {
+  transition: 300ms cubic-bezier(0, 0.55, 0.45, 1);
+  border-radius: 0.818rem;
+  -gtk-outline-radius: 0.818rem;
+  min-width: 7.5rem;
+  min-height: 7.5rem;
+  background-color: rgba(18, 20, 20, 0.25);
+  color: rgb(91.1176470588%, 91.1568627451%, 91.3529411765%);
+}
+
+.osd-music-cover {
+  border-radius: 0.818rem;
+  -gtk-outline-radius: 0.818rem;
+  transition: 300ms cubic-bezier(0.1, 1, 0, 1);
+  margin-top: 1.023rem;
+  margin-bottom: 1.023rem;
+  min-width: 7.5rem;
+  min-height: 7.5rem;
+}
+
+.osd-music-cover-art {
+  border-radius: 0.818rem;
+  -gtk-outline-radius: 0.818rem;
+  min-width: 7.5rem;
+  min-height: 7.5rem;
+  background-size: cover;
+  background-position: center;
+}
+
+.osd-music-info {
+  margin: 1.023rem 0rem;
+}
+
+.osd-music-title {
+  transition: 300ms cubic-bezier(0, 0.55, 0.45, 1);
+  font-family: "Gabarito", "Poppins", "Readex Pro", "Lexend", sans-serif;
+  font-size: 1.364rem;
+  color: rgb(91.1176470588%, 91.1568627451%, 91.3529411765%);
+}
+
+.osd-music-artists {
+  transition: 300ms cubic-bezier(0, 0.55, 0.45, 1);
+  font-family: "Rubik", "Adwaita Sans", "42dotSans", "Geist", "AR One Sans", "Reddit Sans", "Inter", "Roboto", "Ubuntu", "Noto Sans", sans-serif;
+  font-size: 0.955rem;
+  color: rgba(86.3905176438%, 86.4665922723%, 86.6675124614%, 0.8824);
+}
+
+.osd-music-pill {
+  transition: 300ms cubic-bezier(0, 0.55, 0.45, 1);
+  border-radius: 9999px;
+  -gtk-outline-radius: 9999px;
+  font-family: "Gabarito", "Poppins", "Readex Pro", "Lexend", sans-serif;
+  min-width: 1.833rem;
+  padding: 0.273rem 0.682rem;
+  background-color: rgba(13.510114624%, 14.1544610992%, 14.4300289709%, 0.412);
+  color: rgb(91.1176470588%, 91.1568627451%, 91.3529411765%);
+}
+
+.osd-music-controls {
+  transition: 300ms cubic-bezier(0, 0.55, 0.45, 1);
+  border-radius: 9999px;
+  -gtk-outline-radius: 9999px;
+  font-family: "Gabarito", "Poppins", "Readex Pro", "Lexend", sans-serif;
+  min-width: 1.833rem;
+  padding: 0.205rem;
+  background-color: rgba(13.510114624%, 14.1544610992%, 14.4300289709%, 0.412);
+  color: rgb(91.1176470588%, 91.1568627451%, 91.3529411765%);
+}
+
+.osd-music-controlbtn {
+  transition: 300ms cubic-bezier(0.1, 1, 0, 1);
+  min-width: 2.045rem;
+  min-height: 2.045rem;
+  border-radius: 9999px;
+  -gtk-outline-radius: 9999px;
+}
+
+.osd-music-controlbtn:hover,
+.osd-music-controlbtn:focus {
+  background-color: rgba(36.7806511622%, 37.2435498103%, 37.4952828573%, 0.4708);
+}
+
+.osd-music-controlbtn:active {
+  background-color: rgba(44.9277118809%, 45.3270852869%, 45.5704737149%, 0.5002);
+}
+
+.osd-music-controlbtn-txt {
+  transition: 300ms cubic-bezier(0, 0.55, 0.45, 1);
+  transition: 100ms cubic-bezier(0.05, 0.7, 0.1, 1);
+  font-family: "Material Symbols Rounded", "MaterialSymbolsRounded", "Material Symbols Outlined", "Material Symbols Sharp";
+  font-size: 1.364rem;
+  margin: -0.1rem 0rem;
+}
+
+.osd-music-circprog {
+  transition: 1000ms cubic-bezier(0.1, 1, 0, 1);
+  min-width: 0.409rem;
+  min-height: 3.068rem;
+  padding: 0.273rem;
+  color: rgb(91.1176470588%, 91.1568627451%, 91.3529411765%);
+}
+
+.osd-music-playstate {
+  transition: 300ms cubic-bezier(0.1, 1, 0, 1);
+  min-height: 3.068rem;
+  min-width: 3.068rem;
+  border-radius: 10rem;
+  background-color: rgba(13.510114624%, 14.1544610992%, 14.4300289709%, 0.412);
+  color: rgb(91.1176470588%, 91.1568627451%, 91.3529411765%);
+}
+
+.osd-music-playstate-btn > label {
+  transition: 50ms cubic-bezier(0.05, 0.7, 0.1, 1);
+  font-family: "Material Symbols Rounded", "MaterialSymbolsRounded", "Material Symbols Outlined", "Material Symbols Sharp";
+  font-size: 1.364rem;
+  margin: -0.1rem 0rem;
+}
+
+window.mode-liquid-glass .bar-bg,
+window.mode-liquid-glass .bar-bg-focus,
+.mode-liquid-glass .bar-bg,
+.mode-liquid-glass .bar-bg-focus {
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+window.mode-liquid-glass .bar-group,
+.mode-liquid-glass .bar-group {
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+window.mode-liquid-glass .bar-ws-btn,
+.mode-liquid-glass .bar-ws-btn {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+window.mode-liquid-glass .bar-ws-btn.active, window.mode-liquid-glass .bar-ws-btn:focus,
+.mode-liquid-glass .bar-ws-btn.active,
+.mode-liquid-glass .bar-ws-btn:focus {
+  background-color: rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+window.mode-liquid-glass .app-dock-bar,
+window.mode-liquid-glass .app-dock-bg,
+.mode-liquid-glass .app-dock-bar,
+.mode-liquid-glass .app-dock-bg {
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+window.mode-liquid-glass .app-dock-apps,
+.mode-liquid-glass .app-dock-apps {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+window.mode-liquid-glass .app-dock-btn:hover,
+.mode-liquid-glass .app-dock-btn:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+window.mode-liquid-glass .app-dock-btn:active,
+.mode-liquid-glass .app-dock-btn:active {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+window.mode-liquid-glass .app-dock-btn.is-active,
+.mode-liquid-glass .app-dock-btn.is-active {
+  background-color: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+window.mode-liquid-glass .dock-popover-card,
+.mode-liquid-glass .dock-popover-card {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+window.mode-liquid-glass .sidebar-right,
+window.mode-liquid-glass .sidebar-left,
+.mode-liquid-glass .sidebar-right,
+.mode-liquid-glass .sidebar-left {
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+window.mode-liquid-glass .sidebar-group,
+window.mode-liquid-glass .sidebar-group-nopad,
+.mode-liquid-glass .sidebar-group,
+.mode-liquid-glass .sidebar-group-nopad {
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+window.mode-liquid-glass .sidebar-togglesbox,
+.mode-liquid-glass .sidebar-togglesbox {
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+window.mode-liquid-glass .sidebar-iconbutton:hover, window.mode-liquid-glass .sidebar-iconbutton:focus,
+.mode-liquid-glass .sidebar-iconbutton:hover,
+.mode-liquid-glass .sidebar-iconbutton:focus {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+window.mode-liquid-glass .sidebar-iconbutton:active,
+.mode-liquid-glass .sidebar-iconbutton:active {
+  background-color: rgba(255, 255, 255, 0.26);
+}
+window.mode-liquid-glass .a16-qs-tile,
+window.mode-liquid-glass .a16-sliders-card,
+window.mode-liquid-glass .a16-quick-card,
+.mode-liquid-glass .a16-qs-tile,
+.mode-liquid-glass .a16-sliders-card,
+.mode-liquid-glass .a16-quick-card {
+  background-color: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+window.mode-liquid-glass .a16-qs-tile:hover, window.mode-liquid-glass .a16-qs-tile:focus,
+.mode-liquid-glass .a16-qs-tile:hover,
+.mode-liquid-glass .a16-qs-tile:focus {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+window.mode-liquid-glass .a16-qs-tile-active,
+.mode-liquid-glass .a16-qs-tile-active {
+  background-color: rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: #E5E5E6;
+}
+window.mode-liquid-glass .a16-qs-tile-active:hover, window.mode-liquid-glass .a16-qs-tile-active:focus,
+.mode-liquid-glass .a16-qs-tile-active:hover,
+.mode-liquid-glass .a16-qs-tile-active:focus {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+window.mode-liquid-glass .a16-qs-tile-active .a16-qs-sub,
+.mode-liquid-glass .a16-qs-tile-active .a16-qs-sub {
+  color: rgba(229, 229, 230, 0.8);
+}
+window.mode-liquid-glass .a16-pos-pill,
+window.mode-liquid-glass .a16-open-btn,
+.mode-liquid-glass .a16-pos-pill,
+.mode-liquid-glass .a16-open-btn {
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #E5E5E6;
+}
+window.mode-liquid-glass .a16-pos-pill:hover,
+window.mode-liquid-glass .a16-open-btn:hover,
+.mode-liquid-glass .a16-pos-pill:hover,
+.mode-liquid-glass .a16-open-btn:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+window.mode-liquid-glass .a16-pos-pill-active,
+.mode-liquid-glass .a16-pos-pill-active {
+  background-color: rgba(255, 255, 255, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.44);
+}
+window.mode-liquid-glass .osd-value,
+.mode-liquid-glass .osd-value {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+window.mode-liquid-glass .overview-search-box,
+.mode-liquid-glass .overview-search-box {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+window.mode-liquid-glass .overview-search-results,
+window.mode-liquid-glass .overview-tasks,
+.mode-liquid-glass .overview-search-results,
+.mode-liquid-glass .overview-tasks {
+  background-color: rgba(18, 22, 34, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+window.mode-liquid-glass .session-bg,
+.mode-liquid-glass .session-bg {
+  background-color: rgba(12, 16, 24, 0.28);
+}
+window.mode-liquid-glass .session-button,
+.mode-liquid-glass .session-button {
+  background-color: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+window.mode-liquid-glass .session-button:hover, window.mode-liquid-glass .session-button:focus,
+.mode-liquid-glass .session-button:hover,
+.mode-liquid-glass .session-button:focus {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+window.mode-liquid-glass .popup-notif-low,
+window.mode-liquid-glass .popup-notif-normal,
+.mode-liquid-glass .popup-notif-low,
+.mode-liquid-glass .popup-notif-normal {
+  background-color: rgba(18, 22, 34, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+window.mode-liquid-glass label,
+window.mode-liquid-glass .txt,
+.mode-liquid-glass label,
+.mode-liquid-glass .txt {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/*# sourceMappingURL=music.css.map */

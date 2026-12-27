@@ -1,0 +1,8 @@
+{
+  "Browser": "WebKitGTK/2.44.0",
+  "Protocol-Version": "1.3",
+  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15",
+  "V8-Version": "11.8.172",
+  "WebKit-Version": "605.1.15",
+  "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/browser/d9b4b92b-8a7c"
+}

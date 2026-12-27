@@ -1,0 +1,66 @@
+.session-bg {
+  background-color: rgba(14, 14, 14, 0.38);
+}
+
+.session-button {
+  border-radius: 1.705rem;
+  -gtk-outline-radius: 1.705rem;
+  min-width: 8.182rem;
+  min-height: 8.182rem;
+  background-color: rgba(18, 20, 20, 0.25);
+  color: #AAABAB;
+  font-size: 3rem;
+}
+
+.session-button-focused {
+  background-color: rgba(40%, 40.5675954592%, 40.5675954592%, 0.3625);
+}
+
+.session-button-desc {
+  background-color: rgba(10.4705882353%, 11.2549019608%, 11.2549019608%, 0.25);
+  color: #E5E5E6;
+  border-bottom-left-radius: 1.705rem;
+  border-bottom-right-radius: 1.705rem;
+  padding: 0.205rem 0.341rem;
+  font-weight: 700;
+}
+
+.session-button-cancel {
+  border-radius: 1.705rem;
+  -gtk-outline-radius: 1.705rem;
+  min-width: 8.182rem;
+  min-height: 5.455rem;
+  background-color: rgba(18, 20, 20, 0.25);
+  color: #AAABAB;
+  font-size: 3rem;
+}
+
+.session-color-1 {
+  color: #AAABAB;
+}
+
+.session-color-2 {
+  color: #AAABAB;
+}
+
+.session-color-3 {
+  color: #AAABAB;
+}
+
+.session-color-4 {
+  color: #AAABAB;
+}
+
+.session-color-5 {
+  color: #AAABAB;
+}
+
+.session-color-6 {
+  color: #AAABAB;
+}
+
+.session-color-7 {
+  color: #AAABAB;
+}
+
+/*# sourceMappingURL=session.css.map */

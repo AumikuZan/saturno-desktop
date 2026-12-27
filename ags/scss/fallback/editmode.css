@@ -1,0 +1,118 @@
+window.bar-window,
+window.bar-window.panel-edit-mode,
+window.bar-window.panel-edit-selected,
+window.appdock-window,
+window.appdock-window.panel-edit-mode,
+window.appdock-window.panel-edit-selected,
+.bar-stage,
+.bar-hit-box,
+.panel-osd-overlay,
+.panel-edit-overlay,
+.panel-edit-overlay-container {
+  border-style: none;
+  border-width: 0;
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent;
+}
+
+.bar-bg.panel-edit-mode,
+.app-dock-bar.panel-edit-mode,
+.app-dock-bg.panel-edit-mode {
+  border-style: dashed;
+  border-width: 2px;
+  border-color: rgba(185, 190, 202, 0.78);
+  box-shadow: 0 0 12px rgba(185, 190, 202, 0.25);
+  padding: 3px 8px;
+  transition: border-color 0.18s ease-in-out, box-shadow 0.18s ease-in-out, padding 0.15s ease;
+}
+.bar-bg.panel-edit-mode.bar-vertical,
+.app-dock-bar.panel-edit-mode.bar-vertical,
+.app-dock-bg.panel-edit-mode.bar-vertical {
+  padding: 8px 3px;
+}
+.bar-bg.panel-edit-mode.bar-docked, .bar-bg.panel-edit-mode.dock-docked,
+.app-dock-bar.panel-edit-mode.bar-docked,
+.app-dock-bar.panel-edit-mode.dock-docked,
+.app-dock-bg.panel-edit-mode.bar-docked,
+.app-dock-bg.panel-edit-mode.dock-docked {
+  border-radius: 0;
+  -gtk-outline-radius: 0;
+}
+.bar-bg.panel-edit-mode.bar-floating,
+.app-dock-bar.panel-edit-mode.bar-floating,
+.app-dock-bg.panel-edit-mode.bar-floating {
+  border-radius: 22px;
+  -gtk-outline-radius: 22px;
+}
+.bar-bg.panel-edit-mode.dock-floating,
+.app-dock-bar.panel-edit-mode.dock-floating,
+.app-dock-bg.panel-edit-mode.dock-floating {
+  border-radius: 16px;
+  -gtk-outline-radius: 16px;
+}
+
+.bar-module-edit-shield {
+  background: transparent;
+}
+
+.bar-item-edit {
+  border-style: dotted;
+  border-width: 1.5px;
+  border-color: rgba(125, 175, 255, 0.58);
+  border-radius: 12px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.bar-item-edit.bar-item-selected,
+.app-dock-btn.bar-item-edit.bar-item-selected {
+  border-style: solid;
+  border-width: 1.5px;
+  border-color: rgba(59, 130, 246, 0.98);
+  background-color: rgba(59, 130, 246, 0.2);
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.58);
+}
+
+.bar-hit-box.dragging,
+.panel-edit-overlay.dragging {
+  background: rgba(48, 209, 88, 0.08);
+}
+
+.bar-bg.panel-edit-mode.panel-edit-selected,
+.app-dock-bar.panel-edit-mode.panel-edit-selected,
+.app-dock-bg.panel-edit-mode.panel-edit-selected,
+.bar-bg.panel-edit-mode.dragging,
+.app-dock-bar.panel-edit-mode.dragging,
+.app-dock-bg.panel-edit-mode.dragging,
+window.bar-window.panel-edit-selected .bar-bg,
+window.appdock-window.panel-edit-selected .app-dock-bar,
+window.bar-window.dragging .bar-bg,
+window.appdock-window.dragging .app-dock-bar {
+  border-style: dashed;
+  border-width: 2px;
+  border-color: rgba(48, 209, 88, 0.95);
+  box-shadow: 0 0 22px rgba(48, 209, 88, 0.55);
+}
+
+.panel-thickness-osd {
+  background: rgba(18, 18, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  padding: 4px 12px;
+  margin: 2px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.35);
+}
+.panel-thickness-osd .panel-thickness-osd-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.bar-module-dockapps.bar-item-edit,
+.bar-module-dockapps.bar-item-selected,
+.bar-module-shield-dockapps.bar-item-edit,
+.bar-module-shield-dockapps.bar-item-selected {
+  border-radius: 99px;
+}
+
+/*# sourceMappingURL=editmode.css.map */

@@ -1,0 +1,210 @@
+// ==============================================================================
+// Liquid Glass 2.0 Optical Mode Styling
+// Physical Snell refraction + frosted meniscus edge + specular rim
+// ==============================================================================
+
+// Strictly NO line-height in GTK3 CSS!
+
+$lg-panel-bg: rgba(255, 255, 255, 0.055);
+$lg-card-bg: rgba(255, 255, 255, 0.055);
+$lg-border: rgba(255, 255, 255, 0.22);
+$lg-border-soft: rgba(255, 255, 255, 0.16);
+$lg-rim: inset 0 1px 0 rgba(255, 255, 255, 0.30);
+$lg-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72), 0 0 8px rgba(0, 0, 0, 0.30);
+
+@if $darkmode != true and $darkmode != True {
+    $lg-panel-bg: rgba(255, 255, 255, 0.08);
+    $lg-card-bg: rgba(255, 255, 255, 0.08);
+    $lg-border: rgba(15, 23, 42, 0.14);
+    $lg-border-soft: rgba(15, 23, 42, 0.10);
+    $lg-rim: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+    $lg-text-shadow: 0 1px 3px rgba(255, 255, 255, 0.86), 0 0 8px rgba(255, 255, 255, 0.42);
+}
+
+window.mode-liquid-glass,
+.mode-liquid-glass {
+    // 1. Barra Principal (Bar)
+    .bar-bg,
+    .bar-bg-focus {
+        background-color: $lg-panel-bg;
+        border: 1px solid $lg-border;
+        box-shadow: $lg-rim;
+    }
+
+    .bar-group {
+        background-color: $lg-card-bg;
+        border: 1px solid $lg-border-soft;
+        box-shadow: $lg-rim;
+    }
+
+    .bar-ws-btn {
+        text-shadow: $lg-text-shadow;
+        &.active,
+        &:focus {
+            background-color: rgba(255, 255, 255, 0.24);
+            border: 1px solid rgba(255, 255, 255, 0.40);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.50);
+        }
+    }
+
+    // 2. Dock de Aplicaciones (AppDock)
+    .app-dock-bar,
+    .app-dock-bg {
+        background-color: rgba(255, 255, 255, 0.055);
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    .app-dock-apps {
+        background-color: rgba(255, 255, 255, 0.060);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    .app-dock-btn {
+        &:hover {
+            background-color: rgba(255, 255, 255, 0.18);
+        }
+        &:active {
+            background-color: rgba(255, 255, 255, 0.28);
+        }
+        &.is-active {
+            background-color: rgba(255, 255, 255, 0.22);
+            border-color: rgba(255, 255, 255, 0.35);
+        }
+    }
+
+    .dock-popover-card {
+        background-color: rgba(255, 255, 255, 0.060);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30);
+    }
+
+    // 3. Paneles Laterales (SideLeft & SideRight)
+    .sidebar-right,
+    .sidebar-left {
+        background-color: $lg-panel-bg;
+        border: 1px solid $lg-border;
+        box-shadow: $lg-rim;
+    }
+
+    .sidebar-group,
+    .sidebar-group-nopad {
+        background-color: $lg-card-bg;
+        border: 1px solid $lg-border-soft;
+        box-shadow: $lg-rim;
+    }
+
+    .sidebar-togglesbox {
+        background-color: rgba(255, 255, 255, 0.070);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+
+    .sidebar-iconbutton {
+        &:hover,
+        &:focus {
+            background-color: rgba(255, 255, 255, 0.16);
+        }
+        &:active {
+            background-color: rgba(255, 255, 255, 0.26);
+        }
+    }
+
+    .a16-qs-tile,
+    .a16-sliders-card,
+    .a16-quick-card {
+        background-color: rgba(255, 255, 255, 0.065);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    .a16-qs-tile {
+        &:hover,
+        &:focus {
+            background-color: rgba(255, 255, 255, 0.14);
+        }
+    }
+
+    .a16-qs-tile-active {
+        background-color: rgba(255, 255, 255, 0.24);
+        border: 1px solid rgba(255, 255, 255, 0.42);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+        color: $onSurface;
+        &:hover,
+        &:focus {
+            background-color: rgba(255, 255, 255, 0.30);
+        }
+        .a16-qs-sub {
+            color: transparentize($onSurface, 0.20);
+        }
+    }
+
+    .a16-pos-pill,
+    .a16-open-btn {
+        background-color: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: $onSurface;
+        &:hover {
+            background-color: rgba(255, 255, 255, 0.18);
+        }
+    }
+
+    .a16-pos-pill-active {
+        background-color: rgba(255, 255, 255, 0.26);
+        border: 1px solid rgba(255, 255, 255, 0.44);
+    }
+
+    // 4. OSD & Indicadores
+    .osd-value {
+        background-color: rgba(255, 255, 255, 0.060);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    // 5. Overview, Session & Notificaciones
+    .overview-search-box {
+        background-color: rgba(255, 255, 255, 0.060);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    }
+
+    .overview-search-results,
+    .overview-tasks {
+        background-color: rgba(18, 22, 34, 0.20);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+
+    .session-bg {
+        background-color: rgba(12, 16, 24, 0.28);
+    }
+
+    .session-button {
+        background-color: rgba(255, 255, 255, 0.065);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30);
+        &:hover,
+        &:focus {
+            background-color: rgba(255, 255, 255, 0.18);
+        }
+    }
+
+    .popup-notif-low,
+    .popup-notif-normal {
+        background-color: $lg-panel-bg;
+        border: 1px solid $lg-border;
+        box-shadow: $lg-rim;
+    }
+
+    // Contraste por sombreado invertido sutil (sin lavar la refracción del vidrio)
+    label,
+    .txt {
+        text-shadow: $lg-text-shadow;
+    }
+
+    .a16-qs-sub,
+    .txt-subtext {
+        font-weight: 500;
+    }
+}
+
