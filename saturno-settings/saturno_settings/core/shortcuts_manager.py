@@ -407,7 +407,8 @@ def build_turing_default_preset() -> ShortcutPreset:
         ShortcutItem("focus_right", "Enfocar ventana a la derecha", "ventanas", "bind", ["SUPER"], "right", "movefocus", "r"),
         ShortcutItem("focus_up", "Enfocar ventana arriba", "ventanas", "bind", ["SUPER"], "up", "movefocus", "u"),
         ShortcutItem("focus_down", "Enfocar ventana abajo", "ventanas", "bind", ["SUPER"], "down", "movefocus", "d"),
-        ShortcutItem("scratch_toggle", "Mostrar / ocultar cajón especial (magic)", "ventanas", "bind", ["SUPER"], "S", "togglespecialworkspace", "magic"),
+        ShortcutItem("open_settings", "Abrir Ajustes", "sistema", "bind", ["SUPER"], "S", "exec", "saturno-settings"),
+        ShortcutItem("scratch_toggle", "Mostrar / ocultar cajón especial (magic)", "ventanas", "bind", ["SUPER", "ALT"], "S", "togglespecialworkspace", "magic"),
         ShortcutItem("scratch_move", "Enviar ventana al cajón especial", "ventanas", "bind", ["SUPER", "SHIFT"], "S", "movetoworkspace", "special:magic"),
     ]
     bindings.extend(_workspace_bindings())
