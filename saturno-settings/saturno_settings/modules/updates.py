@@ -804,7 +804,7 @@ class UpdatesModule(SettingsModule):
         subtitle_default="Sistema, kernel, Saturno y apps",
         icon_name="software-update-available-symbolic",
         badge_style="primary",
-        aliases=("update", "updates", "actualizaciones", "actualizar", "upgrade", "nixos", "flatpak", "saturno", "kernel"),
+        aliases=("update", "updates", "actualizaciones", "actualizar", "upgrade", "nixos", "flatpak", "kernel"),
         section="sistema",
         order=10,
     )
