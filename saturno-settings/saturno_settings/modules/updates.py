@@ -79,18 +79,32 @@ def _make_logo_image(logo_file: str, fallback_icon: str, size: int = 24) -> Gtk.
 
 
 def detect_installed_system_apps() -> list[tuple[str, str, str, str]]:
-    """Return list of (label, logo_file, fallback_icon, source_tag) for installed system apps."""
-    flatpak_ids: set[str] = set()
+    """Return list of (label, logo_file, fallback_icon, source_tag) for installed system & Flatpak apps."""
+    flatpak_map: dict[str, str] = {}
     if nix_which("flatpak"):
-        ok, out, _ = run_cmd(["flatpak", "list", "--app", "--columns=application"], timeout=4.0)
+        ok, out, _ = run_cmd(["flatpak", "list", "--app", "--columns=application,name"], timeout=4.0)
         if ok:
-            flatpak_ids = {line.strip() for line in out.splitlines() if line.strip()}
+            for line in out.splitlines():
+                parts = line.split("\t")
+                app_id = parts[0].strip()
+                if not app_id or " " in app_id or "." not in app_id:
+                    continue
+                app_name = parts[1].strip() if len(parts) > 1 and parts[1].strip() else app_id.rsplit(".", 1)[-1]
+                flatpak_map[app_id] = app_name
+
     found: list[tuple[str, str, str, str]] = []
+    seen_fp: set[str] = set()
     for label, logo, fallback, kind, target in SYSTEM_APPS_CATALOG:
         if kind == "bin" and (nix_which(target) is not None or shutil.which(target) is not None):
             found.append((label, logo, fallback, "Sistema"))
-        elif kind == "flatpak" and target in flatpak_ids:
+        elif kind == "flatpak" and target in flatpak_map:
             found.append((label, logo, fallback, "Flatpak"))
+            seen_fp.add(target)
+
+    # Añadir cualquier otra app Flatpak instalada por el usuario
+    for app_id, app_name in sorted(flatpak_map.items(), key=lambda kv: kv[1].lower()):
+        if app_id not in seen_fp:
+            found.append((app_name, "", app_id, "Flatpak"))
     return found
 
 SATURNO_COMPONENTS: list[tuple[str, str, str, str]] = [
@@ -996,30 +1010,6 @@ class UpdatesModule(SettingsModule):
         self._reboot_row.set_visible(False)
         self._static_action_buttons.append(reboot_btn)
         self._status_group.add(self._reboot_row)
-
-        # Submenú desplegable con las apps instaladas del sistema y sus logos reales + actualizar Flatpak
-        self._sys_apps_expander = Adw.ExpanderRow(
-            title="Aplicaciones",
-            subtitle="Detectando apps instaladas...",
-            expanded=False,
-        )
-        self._sys_apps_expander.add_prefix(Gtk.Image.new_from_icon_name("view-app-grid-symbolic"))
-        apps_upd_btn = Gtk.Button(label="Actualizar", valign=Gtk.Align.CENTER)
-        apps_upd_btn.add_css_class("pill")
-        apps_upd_btn.connect("clicked", lambda *_: self._start_job(
-            "Actualizando aplicaciones Flatpak",
-            [
-                UpdateStep(
-                    "Actualizando Flatpak",
-                    ["flatpak", "update", "-y", "--noninteractive"],
-                    needs_sudo=False,
-                ),
-            ],
-        ))
-        self._static_action_buttons.append(apps_upd_btn)
-        self._sys_apps_expander.add_suffix(apps_upd_btn)
-        self._sys_app_rows: list[Gtk.Widget] = []
-        self._status_group.add(self._sys_apps_expander)
         page.add(self._status_group)
 
         # 2. Saturno Desktop (componentes independientes con Rollback propio)
@@ -1077,7 +1067,32 @@ class UpdatesModule(SettingsModule):
         self._refresh_saturno_component_rows()
         page.add(sat_group)
 
-        # 3. Flake
+        # 3. Aplicaciones (sección separada con logos reales)
+        self._apps_group = Adw.PreferencesGroup(title="Aplicaciones")
+        self._apps_hdr_row = Adw.ActionRow(
+            title="Aplicaciones instaladas",
+            subtitle="Detectando...",
+        )
+        self._apps_hdr_row.add_prefix(Gtk.Image.new_from_icon_name("view-app-grid-symbolic"))
+        apps_upd_btn = Gtk.Button(label="Actualizar Flatpak", valign=Gtk.Align.CENTER)
+        apps_upd_btn.add_css_class("pill")
+        apps_upd_btn.connect("clicked", lambda *_: self._start_job(
+            "Actualizando aplicaciones Flatpak",
+            [
+                UpdateStep(
+                    "Actualizando Flatpak",
+                    ["flatpak", "update", "-y", "--noninteractive"],
+                    needs_sudo=False,
+                ),
+            ],
+        ))
+        self._static_action_buttons.append(apps_upd_btn)
+        self._apps_hdr_row.add_suffix(apps_upd_btn)
+        self._apps_group.add(self._apps_hdr_row)
+        self._sys_app_rows: list[Gtk.Widget] = []
+        page.add(self._apps_group)
+
+        # 4. Flake
         self._inputs_group = Adw.PreferencesGroup(title="Flake")
         page.add(self._inputs_group)
 
@@ -1690,8 +1705,8 @@ class UpdatesModule(SettingsModule):
         if total_items == 0:
             return
 
-        # Re-order so available updates appear right below _status_row (above Kernel & Aplicaciones)
-        pinned_tail = [w for w in (self._system_row, self._reboot_row, self._sys_apps_expander) if w is not None]
+        # Re-order so available updates appear right below _status_row (above Kernel)
+        pinned_tail = [w for w in (self._system_row, self._reboot_row) if w is not None]
         for w in pinned_tail:
             self._status_group.remove(w)
 
@@ -1845,16 +1860,20 @@ class UpdatesModule(SettingsModule):
                 sub_parts.append(f"{total_gens} generaciones")
             self._system_row.set_subtitle(" · ".join(sub_parts))
 
-        if hasattr(self, "_sys_apps_expander") and self._sys_apps_expander is not None:
+        if hasattr(self, "_apps_group") and self._apps_group is not None:
             for r in self._sys_app_rows:
-                self._sys_apps_expander.remove(r)
+                self._apps_group.remove(r)
             self._sys_app_rows.clear()
             sys_apps = data.get("system_apps") or []
-            self._sys_apps_expander.set_subtitle(f"{len(sys_apps)} instaladas · Flatpak y base")
+            if hasattr(self, "_apps_hdr_row") and self._apps_hdr_row is not None:
+                self._apps_hdr_row.set_subtitle(f"{len(sys_apps)} detectadas · Sistema y Flatpak")
             for label, logo_file, fallback_icon, src_tag in sys_apps:
                 arow = Adw.ActionRow(title=label, subtitle=src_tag)
-                arow.add_prefix(_make_logo_image(logo_file, fallback_icon, 22))
-                self._sys_apps_expander.add_row(arow)
+                if logo_file:
+                    arow.add_prefix(_make_logo_image(logo_file, fallback_icon, 24))
+                else:
+                    arow.add_prefix(Gtk.Image(icon_name=fallback_icon, pixel_size=22))
+                self._apps_group.add(arow)
                 self._sys_app_rows.append(arow)
 
         if self._disk_row:
