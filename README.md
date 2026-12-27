@@ -1,8 +1,25 @@
 # Saturno Desktop
 
-Entorno gráfico modular para **Hyprland / Turing Linux** (Ajustes GTK4/Libadwaita, Centro de Control, Menú de Inicio, Editor de Barras AGS y Widgets nativos en Rust).
+Entorno de escritorio modular diseñado para **Turing Linux** sobre **Hyprland**.
 
-## Instalación / Inyección rápida en Hyprland
+## Compatibilidad
+
+> **Requisito estricto:** Saturno Desktop está desarrollado y validado **exclusivamente para Hyprland `0.52.2`**.
+> Versiones posteriores o anteriores de Hyprland introducen cambios en la sintaxis de reglas de capas (`layerrule`), IPC y ABI de plugins C++ (`hyprbars`, `liquidglass`, `dockfx`) que no están soportados.
+
+## Arquitectura y funcionamiento
+
+Saturno separa la interfaz de usuario del sistema base para permitir actualizaciones rápidas sin recompilar el sistema operativo:
+
+- **`saturno-settings` (Python 3 + GTK4 / Libadwaita):** aplicación de ajustes, centro de control, menú de inicio, editor de barras y gestor de actualizaciones. En Turing Linux se ejecuta desde `~/.local/share/saturno-desktop/saturno-settings` con prioridad sobre el paquete base del sistema.
+- **`ags/` (AGS v1):** barras de estado, dock de aplicaciones, indicadores y estilos dinámicos sincronizados con la paleta Material You.
+- **Componentes nativos en Rust (`dist/saturno-bin-x86_64.tar.gz`):**
+  - `turing-widgets`: motor de widgets de escritorio por ventana `Layer::Bottom` con detección automática de todas las barras activas en `positions.json`.
+  - `turing-desktop-menu`: menú contextual nativo del escritorio.
+  - `mpvpaper-daemon` / `mpvpaper-ctl`: gestor de fondos estáticos y animados con extracción de paleta de colores.
+- **`hypr/`:** configuración base y scripts de inicio de sesión para Hyprland `0.52.2`.
+
+## Instalación manual
 
 ```bash
 git clone https://github.com/AumikuZan/saturno-desktop.git
@@ -10,12 +27,12 @@ cd saturno-desktop
 ./install.sh
 ```
 
-## Actualizaciones desde Ajustes (sin compilar)
+El script `install.sh` conserva tu configuración de barras existente (`~/.config/ags/positions.json`) y recarga los procesos de interfaz en caliente.
 
-En **Turing Linux → Ajustes → Actualizaciones → Saturno Desktop**, el sistema consulta automáticamente los *Releases* (o `VERSION` en `main`) de este repositorio e inyecta los archivos nuevos y binarios precompilados en caliente.
+## Actualizaciones desde Ajustes
 
-### Publicar una nueva versión
+En **Ajustes → Actualizaciones → Saturno Desktop**, el sistema consulta el último *Release* publicado en este repositorio (`AumikuZan/saturno-desktop`), descarga el código actualizado y los binarios precompilados adjuntos, y recarga la interfaz en caliente sin requerir privilegios de administrador ni recompilación.
 
-1. Actualiza el archivo `VERSION` (ej. `1.0.1`).
-2. Haz `git commit && git push`.
-3. Crea un **Release** en GitHub con tag `v1.0.1` y adjunta `dist/saturno-bin-x86_64.tar.gz` si actualizaste algún binario Rust (`turing-widgets`, `turing-desktop-menu`, `mpvpaper-daemon`).
+## Licencia
+
+Distribuido bajo **PolyForm Noncommercial License 1.0.0** (uso gratuito exclusivamente para fines no comerciales). Consulta el archivo [`LICENSE`](LICENSE) para los términos completos.

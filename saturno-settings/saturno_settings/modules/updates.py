@@ -553,6 +553,35 @@ class UpdatesModule(SettingsModule):
         self._status_group.add(self._system_row)
         page.add(self._status_group)
 
+        # 1b. Saturno Desktop (Actualización rápida desde GitHub sin compilar)
+        sat_group = Adw.PreferencesGroup(
+            title="Saturno Desktop (Hyprland 0.52.2)",
+            description=f"Actualiza interfaz, barras y widgets directo desde github.com/{SATURNO_GH_REPO} sin compilar NixOS",
+        )
+        self._saturno_latest_info: dict[str, str] = {}
+        self._saturno_row = Adw.ActionRow(
+            title=f"Saturno Desktop v{read_saturno_local_version()}",
+            subtitle="Comprobando última versión en GitHub...",
+        )
+        self._saturno_row.add_prefix(Gtk.Image.new_from_icon_name("software-update-available-symbolic"))
+
+        sat_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
+        self._saturno_check_btn = Gtk.Button(label="Buscar")
+        self._saturno_check_btn.add_css_class("pill")
+        self._saturno_check_btn.connect("clicked", lambda *_: self._check_saturno_async())
+
+        self._saturno_update_btn = Gtk.Button(label="Actualizar Saturno")
+        self._saturno_update_btn.add_css_class("suggested-action")
+        self._saturno_update_btn.add_css_class("pill")
+        self._saturno_update_btn.set_sensitive(False)
+        self._saturno_update_btn.connect("clicked", lambda *_: self._run_saturno_update_async())
+
+        sat_btns.append(self._saturno_check_btn)
+        sat_btns.append(self._saturno_update_btn)
+        self._saturno_row.add_suffix(sat_btns)
+        sat_group.add(self._saturno_row)
+        page.add(sat_group)
+
         # 2. Componentes del Flake
         self._inputs_group = Adw.PreferencesGroup(
             title="Componentes del Flake (/etc/nixos/flake.lock)",
@@ -615,35 +644,6 @@ class UpdatesModule(SettingsModule):
         self._static_action_buttons.append(rb_btn)
         maint_group.add(rollback_row)
         page.add(maint_group)
-
-        # ── Saturno Desktop (Actualización rápida desde GitHub sin compilar) ──
-        sat_group = Adw.PreferencesGroup(
-            title="Saturno Desktop",
-            description=f"Actualiza interfaz, barras y widgets directo desde github.com/{SATURNO_GH_REPO} sin compilar NixOS",
-        )
-        self._saturno_latest_info: dict[str, str] = {}
-        self._saturno_row = Adw.ActionRow(
-            title=f"Saturno Desktop v{read_saturno_local_version()}",
-            subtitle="Comprobando última versión en GitHub...",
-        )
-        self._saturno_row.add_prefix(Gtk.Image.new_from_icon_name("software-update-available-symbolic"))
-
-        sat_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
-        self._saturno_check_btn = Gtk.Button(label="Buscar")
-        self._saturno_check_btn.add_css_class("pill")
-        self._saturno_check_btn.connect("clicked", lambda *_: self._check_saturno_async())
-
-        self._saturno_update_btn = Gtk.Button(label="Actualizar Saturno")
-        self._saturno_update_btn.add_css_class("suggested-action")
-        self._saturno_update_btn.add_css_class("pill")
-        self._saturno_update_btn.set_sensitive(False)
-        self._saturno_update_btn.connect("clicked", lambda *_: self._run_saturno_update_async())
-
-        sat_btns.append(self._saturno_check_btn)
-        sat_btns.append(self._saturno_update_btn)
-        self._saturno_row.add_suffix(sat_btns)
-        sat_group.add(self._saturno_row)
-        page.add(sat_group)
 
         self._check_saturno_async()
         self.refresh(check_remote=True)
