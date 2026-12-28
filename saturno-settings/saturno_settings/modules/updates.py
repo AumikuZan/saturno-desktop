@@ -47,7 +47,7 @@ SATURNO_LOCAL_DIR = Path.home() / ".local" / "share" / "saturno-desktop"
 SATURNO_BACKUPS_DIR = SATURNO_LOCAL_DIR / "backups"
 SATURNO_STATE_FILE = SATURNO_LOCAL_DIR / "components.json"
 SATURNO_VERSION_FILE = SATURNO_LOCAL_DIR / "VERSION"
-SATURNO_DEFAULT_VERSION = "1.1.0"
+SATURNO_DEFAULT_VERSION = "1.1.1"
 UPDATE_POLICY_FILE = Path.home() / ".local" / "state" / "saturno" / "update_policy.json"
 STABLE_GCROOTS_DIR = Path.home() / ".local" / "state" / "saturno" / "stable-gcroots"
 

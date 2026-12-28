@@ -393,22 +393,28 @@ def _make_app_icon(gicon: Gio.Icon | None, size: int) -> Gtk.Image:
 
 def _launch_entry(entry: DesktopAppEntry) -> bool:
     if entry.custom_cmd:
-        launch_detached(list(entry.custom_cmd))
-        return True
+        return launch_detached(list(entry.custom_cmd))
     if entry.app_info is not None:
-        try:
-            ctx = Gdk.Display.get_default().get_app_launch_context() if Gdk.Display.get_default() else None
-            entry.app_info.launch([], ctx)
-            return True
-        except Exception:
-            pass
         try:
             cmd_line = entry.app_info.get_commandline() or entry.executable
             cleaned = _EXEC_FIELD_RE.sub("", cmd_line).strip()
             parts = shlex.split(cleaned)
             if parts:
-                launch_detached(parts)
-                return True
+                if entry.app_info.get_boolean("Terminal"):
+                    parts = ["kitty", "-e", *parts]
+                wd = entry.app_info.get_string("Path")
+                cwd = wd if (wd and os.path.isdir(wd)) else None
+                if launch_detached(parts, cwd=cwd):
+                    return True
+        except Exception:
+            pass
+        try:
+            disp = Gdk.Display.get_default()
+            ctx = disp.get_app_launch_context() if disp else Gio.AppLaunchContext()
+            for var in ("LD_PRELOAD", "ADW_DISABLE_PORTAL", "PYTHONPATH", "GI_TYPELIB_PATH"):
+                ctx.unsetenv(var)
+            entry.app_info.launch([], ctx)
+            return True
         except Exception:
             pass
     return False

@@ -91,10 +91,10 @@ def saturno_settings_cmd(*args: str) -> list[str]:
 
 
 def build_gui_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
-    """Build GUI subprocess environment preserving locale while stripping LD_PRELOAD."""
+    """Build GUI subprocess environment preserving locale while stripping panel-daemon overrides."""
     env = os.environ.copy()
-    env.pop("LD_PRELOAD", None)
-    env.pop("ADW_DISABLE_PORTAL", None)
+    for var in ("LD_PRELOAD", "ADW_DISABLE_PORTAL", "PYTHONPATH", "GI_TYPELIB_PATH"):
+        env.pop(var, None)
     env["PATH"] = _merge_path(env.get("PATH", ""), DEFAULT_PATH_PREFIXES)
     if extra_env:
         env.update(extra_env)
@@ -104,12 +104,14 @@ def build_gui_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
 def launch_detached(
     args: list[str],
     extra_env: dict[str, str] | None = None,
+    cwd: str | None = None,
 ) -> bool:
     """Launch an external GUI process detached in its own session without timeout."""
     try:
         subprocess.Popen(
             args,
             env=build_gui_env(extra_env),
+            cwd=cwd if (cwd and os.path.isdir(cwd)) else None,
             start_new_session=True,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
