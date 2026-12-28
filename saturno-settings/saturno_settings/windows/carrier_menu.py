@@ -210,10 +210,10 @@ class CarrierDropdownWindow(DropdownMenu):
         self._watch_carrier_file()
         self.sync_dropdown_orientation(force=True)
 
-        # Preload in memory parked offscreen so first open is instant (0ms)
+        # Preload widget tree in RAM; keep Wayland/Vulkan surface unmapped while closed (0% idle GPU)
         if self._layer_shell is not None:
             self._apply_parked_geometry(True, hide_immediately=True)
-            self.set_visible(True)
+            self.set_visible(not self._unmap_when_closed)
         else:
             self.set_visible(False)
 

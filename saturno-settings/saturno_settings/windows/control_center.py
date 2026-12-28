@@ -466,7 +466,7 @@ class ControlCenterWindow(DropdownMenu):
             self.open_panel(resolved, initial_monitor)
         elif self.resident and self._layer_shell is not None:
             self._apply_parked_geometry(True, hide_immediately=True)
-            self.set_visible(True)
+            self.set_visible(not self._unmap_when_closed)
         else:
             self.set_visible(False)
 
