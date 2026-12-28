@@ -23,6 +23,12 @@ if [ -n "$TMP_POS" ] && [ -f "$TMP_POS" ]; then
   mv -f "$TMP_POS" "$AGS_DIR/positions.json"
 fi
 
+# Instalar iconos simbólicos de Saturno/Turing en hicolor del usuario
+mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"
+for ic in turing-start-symbolic.svg turing-symbolic.svg; do
+  [ -f "$AGS_DIR/assets/icons/$ic" ] && cp -f "$AGS_DIR/assets/icons/$ic" "$HOME/.local/share/icons/hicolor/scalable/apps/$ic"
+done
+
 if [ -f "$REPO_DIR/dist/saturno-bin-x86_64.tar.gz" ]; then
   echo "[Saturno] Instalando binarios nativos y plugins de Hyprland 0.52.2..."
   TMP_BIN="$(mktemp -d)"
