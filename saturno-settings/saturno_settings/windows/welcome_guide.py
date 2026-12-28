@@ -35,7 +35,7 @@ POSITIONS_STATE = AGS_STATE_DIR / "user" / "positions.json"
 STARTMENU_CONFIG = AGS_STATE_DIR / "user" / "startmenu_config.json"
 FXSET_SH = AGS_CONFIG_DIR / "scripts" / "rings" / "fxset"
 WELCOME_DONE_FLAG = Path.home() / ".local" / "state" / "turing" / "welcome_done"
-DEFAULT_PINNED = ["code", "firefox", "dolphin", "kitty"]
+DEFAULT_PINNED = ["kitty", "dolphin"]
 
 GLASS_MATERIALS: list[tuple[str, str, int, dict]] = [
     (
@@ -559,14 +559,20 @@ def apply_desktop_profile(profile: str, win_style: str = "win11", reload_ags: bo
     """Persist positions.json & startmenu_config.json for the chosen profile and reload bars."""
     positions, sm_style = build_profile_positions(profile, win_style=win_style)
     raw_pos = json.dumps(positions, indent=2) + "\n"
-    POSITIONS_CFG.parent.mkdir(parents=True, exist_ok=True)
-    POSITIONS_CFG.write_text(raw_pos, encoding="utf-8")
-    POSITIONS_STATE.parent.mkdir(parents=True, exist_ok=True)
-    POSITIONS_STATE.write_text(raw_pos, encoding="utf-8")
-    STARTMENU_CONFIG.write_text(json.dumps({"style": sm_style}, indent=2) + "\n", encoding="utf-8")
+    for target, content in (
+        (POSITIONS_CFG, raw_pos),
+        (POSITIONS_STATE, raw_pos),
+        (STARTMENU_CONFIG, json.dumps({"style": sm_style}, indent=2) + "\n"),
+    ):
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+        except OSError:
+            pass
 
     if reload_ags:
         def _restart_ags() -> None:
+            subprocess.run(["pkill", "-x", "ags"], check=False)
             subprocess.run(["pkill", "-f", "[a]gs-wrapped"], check=False)
             time.sleep(0.35)
             hyprctl_batch(["dispatch exec ags >/tmp/ags.log 2>&1"])
@@ -576,11 +582,14 @@ def apply_desktop_profile(profile: str, win_style: str = "win11", reload_ags: bo
 
 
 def mark_welcome_done(done: bool = True) -> None:
-    WELCOME_DONE_FLAG.parent.mkdir(parents=True, exist_ok=True)
-    if done:
-        WELCOME_DONE_FLAG.write_text("1\n", encoding="utf-8")
-    else:
-        WELCOME_DONE_FLAG.unlink(missing_ok=True)
+    try:
+        WELCOME_DONE_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        if done:
+            WELCOME_DONE_FLAG.write_text("1\n", encoding="utf-8")
+        else:
+            WELCOME_DONE_FLAG.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 SHORTCUT_SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
@@ -597,11 +606,11 @@ SHORTCUT_SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
     (
         "Aplicaciones y acciones rápidas",
         [
+            ("Super + S", "Abrir Ajustes (Saturno Settings)"),
             ("Super + E", "Abrir gestor de archivos (Dolphin)"),
-            ("Super + T / Enter", "Abrir terminal (Kitty)"),
+            ("Super + Q", "Abrir terminal (Kitty)"),
             ("Super + Shift + S", "Captura de pantalla de área"),
             ("Super + L", "Bloquear sesión (Hyprlock)"),
-            ("Super + Q", "Cerrar ventana activa"),
         ],
     ),
 ]
@@ -1170,10 +1179,14 @@ class WelcomeGuideWindow(Adw.ApplicationWindow):
             )
 
     def _apply_current_profile(self) -> None:
-        sm = apply_desktop_profile(self._selected_profile, win_style=self._win_style, reload_ags=True)
-        if self._status_lbl is not None:
-            lbl = "Ubuntu" if self._selected_profile == "ubuntu" else f"Windows ({sm})"
-            self._status_lbl.set_text(f"✓ Perfil {lbl} aplicado en vivo")
+        try:
+            sm = apply_desktop_profile(self._selected_profile, win_style=self._win_style, reload_ags=True)
+            if self._status_lbl is not None:
+                lbl = "Ubuntu" if self._selected_profile == "ubuntu" else f"Windows ({sm})"
+                self._status_lbl.set_text(f"✓ Perfil {lbl} aplicado en vivo")
+        except Exception as exc:
+            if self._status_lbl is not None:
+                self._status_lbl.set_text(f"Aviso al aplicar perfil: {exc}")
 
     def _launch_settings_tab(self, tab_id: str | None) -> None:
         cmd = saturno_settings_cmd("--tab", tab_id) if tab_id else saturno_settings_cmd()
