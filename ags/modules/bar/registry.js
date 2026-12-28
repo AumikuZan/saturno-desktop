@@ -277,7 +277,7 @@ class PanelRegistry {
         const nextMods = [...modules, { id: moduleId, slot: cleanSlot }];
         const nextState = { ...(primary?.state?.value || base), modules: nextMods };
         if ((moduleId === 'dockapps' || moduleId === 'barapps') && (!Array.isArray(nextState.pinned) || nextState.pinned.length === 0)) {
-            nextState.pinned = ['firefox', 'code', 'kitty', 'dolphin'];
+            nextState.pinned = ['kitty', 'dolphin'];
         }
         savePositions(barId, nextState);
         this._syncStateInMemory(barId, nextState);
@@ -376,7 +376,7 @@ class PanelRegistry {
         const nextMods = [...modules, { id: moduleId, slot: cleanSlot }];
         const nextState = { ...(primary?.state?.value || base), modules: nextMods };
         if ((moduleId === 'dockapps' || moduleId === 'barapps') && (!Array.isArray(nextState.pinned) || nextState.pinned.length === 0)) {
-            nextState.pinned = ['firefox', 'code', 'kitty', 'dolphin'];
+            nextState.pinned = ['kitty', 'dolphin'];
         }
         savePositions(barId, nextState);
         this._syncStateInMemory(barId, nextState);

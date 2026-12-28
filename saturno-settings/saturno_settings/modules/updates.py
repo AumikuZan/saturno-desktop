@@ -142,32 +142,70 @@ def list_component_backups(comp_id: str) -> list[Path]:
     return sorted([p for p in d.iterdir() if p.is_dir()], reverse=True)
 
 
+def _rmtree_force(path: Path) -> None:
+    """Remove a directory tree even when extracted files/dirs are read-only (0444/0555)."""
+    if not path.exists() and not path.is_symlink():
+        return
+    if path.is_symlink() or path.is_file():
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        return
+
+    def _onerror(func, p, _exc_info) -> None:
+        try:
+            os.chmod(p, 0o700)
+            os.chmod(os.path.dirname(p), 0o700)
+            func(p)
+        except OSError:
+            pass
+
+    shutil.rmtree(path, onerror=_onerror)
+
+
 def _merge_tree_safe(src: Path, dst: Path) -> None:
     dst.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(dst, dst.stat().st_mode | 0o700)
+    except OSError:
+        pass
     for root_s, _dirs_s, files_s in os.walk(src):
         rel = Path(root_s).relative_to(src)
         dst_dir = dst / rel
         dst_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(dst_dir, dst_dir.stat().st_mode | 0o700)
+        except OSError:
+            pass
         for fname in files_s:
             src_f = Path(root_s) / fname
             dst_f = dst_dir / fname
             if dst_f.is_symlink() or dst_f.exists():
                 try:
+                    if not dst_f.is_symlink():
+                        os.chmod(dst_f, 0o600)
                     dst_f.unlink()
                 except IsADirectoryError:
-                    shutil.rmtree(dst_f)
+                    _rmtree_force(dst_f)
             if src_f.is_symlink():
                 dst_f.symlink_to(os.readlink(src_f))
             else:
                 shutil.copy2(src_f, dst_f)
+                try:
+                    os.chmod(dst_f, dst_f.stat().st_mode | 0o200)
+                except OSError:
+                    pass
 
 
 def _atomic_install_file(src: Path, dst: Path, executable: bool = True) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp_dst = dst.parent / f".{dst.name}.new"
     shutil.copy2(src, tmp_dst)
+    mode = tmp_dst.stat().st_mode | 0o200
     if executable:
-        tmp_dst.chmod(tmp_dst.stat().st_mode | 0o111)
+        mode |= 0o111
+    tmp_dst.chmod(mode)
     os.replace(tmp_dst, dst)
 
 
@@ -194,6 +232,7 @@ def _backup_component(comp_id: str) -> Path | None:
             if p.is_file():
                 snap.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(p, snap / bname)
+                os.chmod(snap / bname, (snap / bname).stat().st_mode | 0o200)
                 created = True
     elif comp_id == "wallpapers":
         for bname in ("mpvpaper-daemon", "mpvpaper-ctl", "saturno-wall-gpu"):
@@ -201,6 +240,7 @@ def _backup_component(comp_id: str) -> Path | None:
             if p.is_file():
                 snap.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(p, snap / bname)
+                os.chmod(snap / bname, (snap / bname).stat().st_mode | 0o200)
                 created = True
     elif comp_id == "plugins":
         pdir = SATURNO_LOCAL_DIR / "plugins"
@@ -211,12 +251,13 @@ def _backup_component(comp_id: str) -> Path | None:
                 if p.is_file():
                     snap.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(p, snap / so_name)
+                    os.chmod(snap / so_name, (snap / so_name).stat().st_mode | 0o200)
                     created = True
                     break
 
     if not created:
         if snap.exists():
-            shutil.rmtree(snap, ignore_errors=True)
+            _rmtree_force(snap)
         return None
 
     # Save version metadata and prune older snapshots (keep last 5)
@@ -224,7 +265,7 @@ def _backup_component(comp_id: str) -> Path | None:
     (snap / ".version").write_text(cur_ver + "\n", encoding="utf-8")
     all_snaps = list_component_backups(comp_id)
     for old in all_snaps[5:]:
-        shutil.rmtree(old, ignore_errors=True)
+        _rmtree_force(old)
     return snap
 
 
@@ -279,7 +320,7 @@ def rollback_saturno_component(comp_id: str) -> tuple[bool, str]:
         if comp_id == "settings" and (latest / "saturno-settings").is_dir():
             dst = SATURNO_LOCAL_DIR / "saturno-settings"
             if dst.exists():
-                shutil.rmtree(dst)
+                _rmtree_force(dst)
             _merge_tree_safe(latest / "saturno-settings", dst)
         elif comp_id == "ags" and (latest / "ags").is_dir():
             ags_dst = Path.home() / ".config" / "ags"
@@ -299,7 +340,7 @@ def rollback_saturno_component(comp_id: str) -> tuple[bool, str]:
                 _atomic_install_file(f, plugins_dst / f.name, executable=False)
 
         _write_saturno_component_version(comp_id, prev_ver)
-        shutil.rmtree(latest, ignore_errors=True)
+        _rmtree_force(latest)
         _reload_component(comp_id)
         return (True, f"Restaurado a respaldo previo (v{prev_ver}).")
     except Exception as exc:
@@ -343,7 +384,7 @@ def apply_saturno_component_update(comp_id: str, info: dict[str, str]) -> tuple[
                 if "settings" in targets and (repo_root / "saturno-settings" / "saturno_settings").is_dir():
                     dst = SATURNO_LOCAL_DIR / "saturno-settings"
                     if dst.exists():
-                        shutil.rmtree(dst)
+                        _rmtree_force(dst)
                     _merge_tree_safe(repo_root / "saturno-settings", dst)
                     _write_saturno_component_version("settings", remote_ver)
 

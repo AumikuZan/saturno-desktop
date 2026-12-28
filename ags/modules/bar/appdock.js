@@ -45,7 +45,7 @@ globalThis.dockfill = globalThis.dockFill;
 
 globalThis.dockPin = (appId) => {
     if (!appId) return;
-    const current = Array.isArray(dockState.value.pinned) ? [...dockState.value.pinned] : ['firefox', 'code', 'kitty', 'dolphin'];
+    const current = Array.isArray(dockState.value.pinned) ? [...dockState.value.pinned] : ['kitty', 'dolphin'];
     const id = String(appId).toLowerCase();
     if (!current.includes(id)) {
         current.push(id);
@@ -57,7 +57,7 @@ globalThis.dockPin = (appId) => {
 
 globalThis.dockUnpin = (appId) => {
     if (!appId) return;
-    const current = Array.isArray(dockState.value.pinned) ? [...dockState.value.pinned] : ['firefox', 'code', 'kitty', 'dolphin'];
+    const current = Array.isArray(dockState.value.pinned) ? [...dockState.value.pinned] : ['kitty', 'dolphin'];
     const id = String(appId).toLowerCase();
     const updated = current.filter(x => x !== id);
     globalThis.dockSet({ pinned: updated });

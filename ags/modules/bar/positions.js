@@ -50,7 +50,7 @@ const DEFAULT_DOCK = {
     fill: true,
     gap: 8,
     thickness: 54,
-    pinned: ['firefox', 'code', 'kitty', 'dolphin'],
+    pinned: ['kitty', 'dolphin'],
     modules: DEFAULT_DOCK_MODULES,
 };
 
