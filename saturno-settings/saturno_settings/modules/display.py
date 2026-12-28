@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import shutil
+import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -19,9 +23,11 @@ from ..core.hardware import has_accelerometer, has_backlight, has_yogabook_deck
 from ..core.module_base import ModuleMeta, SearchEntry, SettingsModule
 from ..core.runner import (
     HYPR_CONFIG_DIR,
+    build_clean_env,
     hyprctl_getoption,
     hyprctl_json,
     hyprctl_keyword,
+    nix_which,
     run_bg_async,
     run_cmd,
     run_cmd_async,
@@ -30,6 +36,8 @@ from ..core.widgets import ComingSoonRow, GuardedSwitchRow, SliderRow
 
 MONITORS_CONF = HYPR_CONFIG_DIR / "monitors.conf"
 HYPRLAND_CONF = HYPR_CONFIG_DIR / "hyprland.conf"
+HYPRIDLE_CONF = HYPR_CONFIG_DIR / "hypridle.conf"
+DISPLAY_PREFS_FILE = Path.home() / ".local" / "state" / "saturno" / "display_prefs.json"
 _MONITORS_LOCK = threading.Lock()
 
 _MODE_RE = re.compile(r"^(\d+)x(\d+)@([0-9]+(?:\.[0-9]+)?)Hz$", re.IGNORECASE)
@@ -66,8 +74,47 @@ COLOR_MODES: list[tuple[str, str]] = [
     ("srgb", "sRGB (Estándar)"),
     ("auto", "Automático"),
     ("wide", "Gama amplia (Wide)"),
+    ("dcip3", "DCI-P3 (Cine)"),
+    ("adobe", "Adobe RGB"),
     ("hdr", "HDR"),
     ("hdredid", "HDR (EDID)"),
+]
+
+# Curated display color profiles: (id, label, cm_preset, sdr_saturation, sdr_brightness, bitdepth)
+COLOR_PROFILES: list[tuple[str, str, str, float, float, int]] = [
+    ("srgb", "Estándar (sRGB)", "srgb", 1.00, 1.00, 8),
+    ("dcip3", "Cine / DCI-P3", "dcip3", 1.05, 1.00, 8),
+    ("vivid", "Vívido (OLED / Gaming)", "wide", 1.18, 1.05, 8),
+    ("adobe", "Diseño (Adobe RGB)", "adobe", 1.00, 1.00, 8),
+    ("reading", "Lectura suave", "srgb", 0.88, 0.92, 8),
+    ("hdr", "HDR nativo (10-bit)", "hdr", 1.00, 1.00, 10),
+]
+
+LOCK_TIMEOUTS: list[tuple[int, str]] = [
+    (0, "Nunca"),
+    (120, "2 minutos"),
+    (300, "5 minutos"),
+    (600, "10 minutos"),
+    (900, "15 minutos"),
+    (1800, "30 minutos"),
+    (3600, "1 hora"),
+]
+
+DPMS_TIMEOUTS: list[tuple[int, str]] = [
+    (0, "Nunca"),
+    (300, "5 minutos"),
+    (600, "10 minutos"),
+    (900, "15 minutos"),
+    (1800, "30 minutos"),
+    (3600, "1 hora"),
+]
+
+SUSPEND_TIMEOUTS: list[tuple[int, str]] = [
+    (0, "Nunca"),
+    (900, "15 minutos"),
+    (1800, "30 minutos"),
+    (3600, "1 hora"),
+    (7200, "2 horas"),
 ]
 
 VRR_MODES: list[tuple[int, str]] = [
@@ -213,6 +260,208 @@ def persist_global_display_option(key: str, value: Any) -> None:
         _write_monitors_conf(mon_rules, global_opts)
 
 
+def read_display_prefs() -> dict[str, Any]:
+    default: dict[str, Any] = {
+        "night_light_enabled": False,
+        "night_light_temp": 4000,
+        "color_profile": "srgb",
+        "sdr_saturation": 1.00,
+        "sdr_brightness": 1.00,
+    }
+    try:
+        if DISPLAY_PREFS_FILE.is_file():
+            data = json.loads(DISPLAY_PREFS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                default.update(data)
+    except Exception:
+        pass
+    return default
+
+
+def write_display_prefs(updates: dict[str, Any]) -> dict[str, Any]:
+    prefs = read_display_prefs()
+    prefs.update(updates)
+    try:
+        DISPLAY_PREFS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _atomic_write_text(DISPLAY_PREFS_FILE, json.dumps(prefs, indent=2) + "\n")
+    except OSError:
+        pass
+    return prefs
+
+
+def is_night_light_running() -> bool:
+    return (
+        subprocess.run(
+            ["pgrep", "-x", "gammastep"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ).returncode
+        == 0
+    )
+
+
+def apply_night_light(enabled: bool, temp_k: int) -> None:
+    """Apply or disable Wayland night-light gamma temperature live via gammastep."""
+    temp_k = max(2500, min(6500, int(round(temp_k))))
+    write_display_prefs({"night_light_enabled": bool(enabled), "night_light_temp": temp_k})
+    subprocess.run(["pkill", "-x", "gammastep"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    if not enabled:
+        return
+    gs = nix_which("gammastep") or shutil.which("gammastep")
+    if not gs:
+        return
+    time.sleep(0.08)
+    try:
+        subprocess.Popen(
+            [gs, "-m", "wayland", "-P", "-O", str(temp_k)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=build_clean_env(),
+            start_new_session=True,
+        )
+    except OSError:
+        pass
+
+
+def read_hypridle_timeouts() -> tuple[int, int, int]:
+    """Parse (lock_sec, dpms_sec, suspend_sec) from ~/.config/hypr/hypridle.conf (0 = disabled)."""
+    lock_s, dpms_s, susp_s = 0, 0, 0
+    if not HYPRIDLE_CONF.is_file():
+        return (900, 1800, 3600)
+    try:
+        text = HYPRIDLE_CONF.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return (900, 1800, 3600)
+
+    for block in re.findall(r"listener\s*\{([^}]*)\}", text, flags=re.DOTALL):
+        tm = re.search(r"timeout\s*=\s*(\d+)", block)
+        if not tm:
+            continue
+        secs = int(tm.group(1))
+        low = block.lower()
+        if "dpms off" in low:
+            dpms_s = secs
+        elif "suspend" in low:
+            susp_s = secs
+        elif "lock-session" in low or "hyprlock" in low:
+            lock_s = secs
+    return (lock_s, dpms_s, susp_s)
+
+
+def write_hypridle_timeouts(lock_sec: int, dpms_sec: int, suspend_sec: int) -> None:
+    """Write ~/.config/hypr/hypridle.conf with safe NVIDIA DPMS wake hooks and reload hypridle."""
+    lines = [
+        "# Managed by Saturno Settings (Pantalla -> Tiempo de espera)",
+        "$lock_cmd = pidof hyprlock || hyprlock",
+        "$suspend_cmd = systemctl suspend || loginctl suspend",
+        "",
+        "general {",
+        "    lock_cmd = $lock_cmd",
+        "    before_sleep_cmd = loginctl lock-session",
+        "    after_sleep_cmd = sleep 0.6 && hyprctl dispatch dpms on",
+        "    inhibit_sleep = 3",
+        "}",
+        "",
+    ]
+    if lock_sec > 0:
+        lines.extend([
+            "# 1. Bloquear pantalla",
+            "listener {",
+            f"    timeout = {lock_sec}",
+            "    on-timeout = loginctl lock-session",
+            "}",
+            "",
+        ])
+    if dpms_sec > 0:
+        lines.extend([
+            "# 2. Apagar pantalla (DPMS)",
+            "listener {",
+            f"    timeout = {dpms_sec}",
+            "    on-timeout = hyprctl dispatch dpms off",
+            "    on-resume = hyprctl dispatch dpms on",
+            "}",
+            "",
+        ])
+    if suspend_sec > 0:
+        lines.extend([
+            "# 3. Suspender equipo",
+            "listener {",
+            f"    timeout = {suspend_sec}",
+            "    on-timeout = $suspend_cmd",
+            "    on-resume = sleep 0.6 && hyprctl dispatch dpms on",
+            "}",
+            "",
+        ])
+    _atomic_write_text(HYPRIDLE_CONF, "\n".join(lines))
+    subprocess.run(["pkill", "-x", "hypridle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    hi = nix_which("hypridle") or shutil.which("hypridle")
+    if hi:
+        time.sleep(0.1)
+        try:
+            subprocess.Popen(
+                [hi],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=build_clean_env(),
+                start_new_session=True,
+            )
+        except OSError:
+            pass
+
+
+def apply_color_profile_all_monitors(
+    profile_id: str,
+    cm_preset: str,
+    sdr_sat: float,
+    sdr_bright: float,
+    bitdepth: int = 8,
+) -> None:
+    """Apply Hyprland Color Management preset + SDR saturation/brightness to all active monitors."""
+    sdr_sat = max(0.50, min(1.50, round(float(sdr_sat), 2)))
+    sdr_bright = max(0.60, min(1.40, round(float(sdr_bright), 2)))
+    write_display_prefs({
+        "color_profile": profile_id,
+        "sdr_saturation": sdr_sat,
+        "sdr_brightness": sdr_bright,
+    })
+    monitors = hyprctl_json("monitors") or []
+    if not isinstance(monitors, list):
+        return
+    for mon in monitors:
+        if not isinstance(mon, dict) or mon.get("disabled"):
+            continue
+        name = str(mon.get("name") or "")
+        if not name:
+            continue
+        w = int(mon.get("width", 1920) or 1920)
+        h = int(mon.get("height", 1080) or 1080)
+        hz = float(mon.get("refreshRate", 60.0) or 60.0)
+        x = int(mon.get("x", 0) or 0)
+        y = int(mon.get("y", 0) or 0)
+        scale = float(mon.get("scale", 1.0) or 1.0)
+        transform = int(mon.get("transform", 0) or 0)
+        cur_fmt = str(mon.get("currentFormat") or "")
+        bd = 10 if (bitdepth == 10 or "2101010" in cur_fmt) else 8
+
+        parts = [name, f"{w}x{h}@{hz:.2f}", f"{x}x{y}", f"{scale:g}"]
+        if transform != 0:
+            parts.extend(["transform", str(transform)])
+        if bd == 10:
+            parts.extend(["bitdepth", "10"])
+        if cm_preset and cm_preset != "srgb":
+            parts.extend(["cm", cm_preset])
+        if abs(sdr_sat - 1.0) >= 0.01:
+            parts.extend(["sdrsaturation", f"{sdr_sat:.2f}"])
+        if abs(sdr_bright - 1.0) >= 0.01:
+            parts.extend(["sdrbrightness", f"{sdr_bright:.2f}"])
+        rule = ", ".join(parts)
+        hyprctl_keyword("monitor", rule)
+        persist_monitor_rule(name, rule)
+
+
 class DisplayModule(SettingsModule):
     meta = ModuleMeta(
         id="display",
@@ -236,6 +485,15 @@ class DisplayModule(SettingsModule):
         self._tearing_sw: GuardedSwitchRow | None = None
         self._scanout_combo: Adw.ComboRow | None = None
         self._xwayland_scale_sw: GuardedSwitchRow | None = None
+        self._night_sw: GuardedSwitchRow | None = None
+        self._night_temp_slider: SliderRow | None = None
+        self._lock_combo: Adw.ComboRow | None = None
+        self._dpms_combo: Adw.ComboRow | None = None
+        self._suspend_combo: Adw.ComboRow | None = None
+        self._color_profile_combo: Adw.ComboRow | None = None
+        self._sdr_sat_slider: SliderRow | None = None
+        self._sdr_bright_slider: SliderRow | None = None
+        self._night_temp_val: int = 4000
         self._updating_global: bool = False
         self._brightness_pct: int = 75
         self._monitor_summary: str = ""
@@ -281,10 +539,27 @@ class DisplayModule(SettingsModule):
             SearchEntry(
                 self.meta.id,
                 "Luz nocturna",
-                "Filtro cálido programado hyprsunset (Próximamente)",
-                ("luz nocturna", "night light", "hyprsunset"),
+                "Filtro cálido de temperatura de color con gammastep",
+                ("luz nocturna", "night light", "gammastep", "calida", "temperatura"),
                 "night-light-symbolic",
-                True,
+            )
+        )
+        entries.append(
+            SearchEntry(
+                self.meta.id,
+                "Tiempo de espera y suspensión de pantalla",
+                "Configurar bloqueo, apagado DPMS y suspensión automática (hypridle)",
+                ("tiempo", "espera", "suspender", "dpms", "apagar", "pantalla", "hypridle", "bloqueo"),
+                "preferences-desktop-screensaver-symbolic",
+            )
+        )
+        entries.append(
+            SearchEntry(
+                self.meta.id,
+                "Perfiles de color de pantalla",
+                "sRGB, DCI-P3, Vívido, Adobe RGB, HDR y saturación SDR",
+                ("perfiles", "color", "icc", "srgb", "dcip3", "hdr", "saturacion", "calibracion"),
+                "color-select-symbolic",
             )
         )
         if has_accelerometer() or has_yogabook_deck():
@@ -376,24 +651,165 @@ class DisplayModule(SettingsModule):
         sync_group.add(self._xwayland_scale_sw)
         page.add(sync_group)
 
-        future_group = Adw.PreferencesGroup(title="Pantalla adaptativa")
-        future_group.add(
-            ComingSoonRow("Luz nocturna programada", "Temperatura cálida automática con hyprsunset", "night-light-symbolic")
+        # Luz nocturna (gammastep Wayland)
+        night_group = Adw.PreferencesGroup(title="Luz nocturna")
+        self._night_sw = GuardedSwitchRow(
+            title="Luz nocturna",
+            subtitle="Reduce luz azul con filtro cálido en vivo",
+            icon_name="night-light-symbolic",
+            active=False,
+            on_toggle=self._on_night_light_toggled,
         )
+        self._night_temp_slider = SliderRow(
+            title="Temperatura de color",
+            subtitle="2500 K muy cálida · 6500 K neutra",
+            icon_name="weather-clear-night-symbolic",
+            min_val=2500,
+            max_val=6500,
+            step=100,
+            value=4000,
+            unit=" K",
+            on_change=self._on_night_temp_changed,
+            debounce_ms=120,
+        )
+        night_group.add(self._night_sw)
+        night_group.add(self._night_temp_slider)
+        page.add(night_group)
+
+        # Tiempo de espera y suspensión (hypridle)
+        idle_group = Adw.PreferencesGroup(
+            title="Tiempo de espera de pantalla",
+            description="Bloqueo, apagado de monitor (DPMS) y suspensión con hypridle",
+        )
+        self._lock_combo = Adw.ComboRow(
+            title="Bloquear pantalla",
+            subtitle="Inicia hyprlock tras inactividad",
+            model=Gtk.StringList.new([lbl for _, lbl in LOCK_TIMEOUTS]),
+        )
+        self._lock_combo.add_prefix(Gtk.Image.new_from_icon_name("system-lock-screen-symbolic"))
+        self._lock_combo.connect("notify::selected", self._on_idle_timeout_changed)
+
+        self._dpms_combo = Adw.ComboRow(
+            title="Apagar pantalla (DPMS)",
+            subtitle="Ahorro de energía del monitor (despierta con teclado o mouse)",
+            model=Gtk.StringList.new([lbl for _, lbl in DPMS_TIMEOUTS]),
+        )
+        self._dpms_combo.add_prefix(Gtk.Image.new_from_icon_name("preferences-desktop-screensaver-symbolic"))
+        self._dpms_combo.connect("notify::selected", self._on_idle_timeout_changed)
+
+        self._suspend_combo = Adw.ComboRow(
+            title="Suspender equipo",
+            subtitle="Entra en suspensión automática tras inactividad",
+            model=Gtk.StringList.new([lbl for _, lbl in SUSPEND_TIMEOUTS]),
+        )
+        self._suspend_combo.add_prefix(Gtk.Image.new_from_icon_name("weather-clear-night-symbolic"))
+        self._suspend_combo.connect("notify::selected", self._on_idle_timeout_changed)
+
+        idle_group.add(self._lock_combo)
+        idle_group.add(self._dpms_combo)
+        idle_group.add(self._suspend_combo)
+        page.add(idle_group)
+
+        # Perfiles de color (Hyprland Color Management + SDR)
+        color_group = Adw.PreferencesGroup(
+            title="Perfiles de color",
+            description="Espacio de color nativo de Hyprland y ajuste de saturación/gama SDR",
+        )
+        self._color_profile_combo = Adw.ComboRow(
+            title="Perfil de color",
+            subtitle="Aplica espacio de color y balance al monitor",
+            model=Gtk.StringList.new([lbl for _, lbl, _, _, _, _ in COLOR_PROFILES]),
+        )
+        self._color_profile_combo.add_prefix(Gtk.Image.new_from_icon_name("color-select-symbolic"))
+        self._color_profile_combo.connect("notify::selected", self._on_color_profile_changed)
+
+        self._sdr_sat_slider = SliderRow(
+            title="Saturación de color (SDR)",
+            subtitle="Intensidad cromática del panel",
+            icon_name="applications-graphics-symbolic",
+            min_val=50,
+            max_val=150,
+            step=2,
+            value=100,
+            unit="%",
+            on_change=self._on_sdr_slider_changed,
+            debounce_ms=90,
+        )
+        self._sdr_bright_slider = SliderRow(
+            title="Brillo / Gama de perfil (SDR)",
+            subtitle="Luminancia del espacio SDR",
+            icon_name="display-brightness-symbolic",
+            min_val=60,
+            max_val=140,
+            step=2,
+            value=100,
+            unit="%",
+            on_change=self._on_sdr_slider_changed,
+            debounce_ms=90,
+        )
+        color_group.add(self._color_profile_combo)
+        color_group.add(self._sdr_sat_slider)
+        color_group.add(self._sdr_bright_slider)
+        page.add(color_group)
+
         if has_accelerometer() or has_yogabook_deck():
-            future_group.add(
+            tablet_group = Adw.PreferencesGroup(title="Modo tablet")
+            tablet_group.add(
                 ComingSoonRow("Auto-rotación táctil", "Giro automático para modo tablet / YogaBook", "object-rotate-right-symbolic")
             )
-        future_group.add(
-            ComingSoonRow("Tiempo de espera de pantalla", "Suspensión y bloqueo con hypridle", "preferences-desktop-screensaver-symbolic")
-        )
-        future_group.add(
-            ComingSoonRow("Perfiles de color ICC", "Calibración de panel OLED / sRGB", "color-select-symbolic")
-        )
-        page.add(future_group)
+            page.add(tablet_group)
 
         self.refresh()
         return page
+
+    def _on_night_light_toggled(self, on: bool) -> None:
+        if self._updating_global:
+            return
+        temp_k = self._night_temp_val
+        run_bg_async(lambda e=on, t=temp_k: apply_night_light(e, t))
+
+    def _on_night_temp_changed(self, value: float) -> None:
+        self._night_temp_val = int(round(value))
+        if self._updating_global:
+            return
+        enabled = bool(self._night_sw.get_active()) if self._night_sw else False
+        if enabled:
+            run_bg_async(lambda t=self._night_temp_val: apply_night_light(True, t))
+        else:
+            run_bg_async(lambda t=self._night_temp_val: write_display_prefs({"night_light_temp": t}))
+
+    def _on_idle_timeout_changed(self, *_args) -> None:
+        if self._updating_global:
+            return
+        l_i = self._lock_combo.get_selected() if self._lock_combo else 0
+        d_i = self._dpms_combo.get_selected() if self._dpms_combo else 0
+        s_i = self._suspend_combo.get_selected() if self._suspend_combo else 0
+        lock_s = LOCK_TIMEOUTS[l_i][0] if 0 <= l_i < len(LOCK_TIMEOUTS) else 900
+        dpms_s = DPMS_TIMEOUTS[d_i][0] if 0 <= d_i < len(DPMS_TIMEOUTS) else 1800
+        susp_s = SUSPEND_TIMEOUTS[s_i][0] if 0 <= s_i < len(SUSPEND_TIMEOUTS) else 3600
+        run_bg_async(lambda a=lock_s, b=dpms_s, c=susp_s: write_hypridle_timeouts(a, b, c))
+
+    def _on_color_profile_changed(self, combo: Adw.ComboRow, _param) -> None:
+        if self._updating_global:
+            return
+        idx = combo.get_selected()
+        if not (0 <= idx < len(COLOR_PROFILES)):
+            return
+        pid, _lbl, cm, sat, br, bd = COLOR_PROFILES[idx]
+        if self._sdr_sat_slider is not None:
+            self._sdr_sat_slider.set_value_silent(round(sat * 100))
+        if self._sdr_bright_slider is not None:
+            self._sdr_bright_slider.set_value_silent(round(br * 100))
+        run_bg_async(lambda: apply_color_profile_all_monitors(pid, cm, sat, br, bd))
+
+    def _on_sdr_slider_changed(self, _value: float) -> None:
+        if self._updating_global:
+            return
+        idx = self._color_profile_combo.get_selected() if self._color_profile_combo else 0
+        pid, _lbl, cm, _ds, _db, bd = COLOR_PROFILES[idx] if 0 <= idx < len(COLOR_PROFILES) else COLOR_PROFILES[0]
+        sat = (self._sdr_sat_slider.get_value() / 100.0) if self._sdr_sat_slider else 1.0
+        br = (self._sdr_bright_slider.get_value() / 100.0) if self._sdr_bright_slider else 1.0
+        run_bg_async(lambda: apply_color_profile_all_monitors(pid, cm, sat, br, bd))
 
     def _on_vrr_changed(self, combo: Adw.ComboRow, _param) -> None:
         if self._updating_global:
@@ -456,6 +872,8 @@ class DisplayModule(SettingsModule):
         tearing_opt = hyprctl_getoption("general:allow_tearing")
         scanout_opt = hyprctl_getoption("render:direct_scanout")
         xwl_opt = hyprctl_getoption("xwayland:force_zero_scaling")
+        prefs = read_display_prefs()
+        idle_timeouts = read_hypridle_timeouts()
         return {
             "brightness": pct,
             "monitors": monitors if isinstance(monitors, list) else [],
@@ -463,6 +881,12 @@ class DisplayModule(SettingsModule):
             "allow_tearing": bool(tearing_opt.get("int", 0)) if isinstance(tearing_opt, dict) else False,
             "direct_scanout": int(scanout_opt.get("int", 0)) if isinstance(scanout_opt, dict) else 0,
             "xwayland_zero_scale": bool(xwl_opt.get("int", 0)) if isinstance(xwl_opt, dict) else False,
+            "night_enabled": is_night_light_running(),
+            "night_temp": int(prefs.get("night_light_temp", 4000) or 4000),
+            "idle_timeouts": idle_timeouts,
+            "color_profile": str(prefs.get("color_profile") or "srgb"),
+            "sdr_saturation": float(prefs.get("sdr_saturation", 1.0) or 1.0),
+            "sdr_brightness": float(prefs.get("sdr_brightness", 1.0) or 1.0),
         }
 
     def refresh(self) -> None:
@@ -487,6 +911,31 @@ class DisplayModule(SettingsModule):
                 self._scanout_combo.set_selected(s_idx)
             if self._xwayland_scale_sw is not None:
                 self._xwayland_scale_sw.set_active_silent(bool(data["xwayland_zero_scale"]))
+            if self._night_sw is not None:
+                self._night_sw.set_active_silent(bool(data.get("night_enabled", False)))
+            self._night_temp_val = int(data.get("night_temp", 4000) or 4000)
+            if self._night_temp_slider is not None:
+                self._night_temp_slider.set_value_silent(self._night_temp_val)
+
+            lock_s, dpms_s, susp_s = data.get("idle_timeouts") or (900, 1800, 3600)
+            if self._lock_combo is not None:
+                l_idx = min(range(len(LOCK_TIMEOUTS)), key=lambda i: abs(LOCK_TIMEOUTS[i][0] - lock_s))
+                self._lock_combo.set_selected(l_idx)
+            if self._dpms_combo is not None:
+                d_idx = min(range(len(DPMS_TIMEOUTS)), key=lambda i: abs(DPMS_TIMEOUTS[i][0] - dpms_s))
+                self._dpms_combo.set_selected(d_idx)
+            if self._suspend_combo is not None:
+                s_idx = min(range(len(SUSPEND_TIMEOUTS)), key=lambda i: abs(SUSPEND_TIMEOUTS[i][0] - susp_s))
+                self._suspend_combo.set_selected(s_idx)
+
+            prof_id = str(data.get("color_profile") or "srgb")
+            if self._color_profile_combo is not None:
+                p_idx = next((i for i, row in enumerate(COLOR_PROFILES) if row[0] == prof_id), 0)
+                self._color_profile_combo.set_selected(p_idx)
+            if self._sdr_sat_slider is not None:
+                self._sdr_sat_slider.set_value_silent(round(float(data.get("sdr_saturation", 1.0)) * 100))
+            if self._sdr_bright_slider is not None:
+                self._sdr_bright_slider.set_value_silent(round(float(data.get("sdr_brightness", 1.0)) * 100))
         finally:
             self._updating_global = False
 

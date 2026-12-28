@@ -21,6 +21,7 @@ from .modules.audio import AudioModule
 from .modules.bluetooth import BluetoothModule
 from .modules.capture import CaptureModule
 from .modules.color_theme import ColorThemeModule
+from .modules.datetime_settings import DateTimeModule
 from .modules.display import DisplayModule
 from .modules.hyprland_ring import HyprlandRingModule
 from .modules.liquid_glass import LiquidGlassModule
@@ -62,6 +63,7 @@ def build_default_registry(theme_manager: ThemeManager | None = None) -> ModuleR
     reg.register(AppsModule)
     reg.register(SecurityModule)
     reg.register(UpdatesModule)
+    reg.register(DateTimeModule)
     reg.register(AboutModule)
     return reg
 

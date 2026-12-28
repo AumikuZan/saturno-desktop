@@ -1,0 +1,8 @@
+{
+  "authorized_id": "2026.12.28-1.1.0",
+  "label": "Turing Linux 1.1.0 Estable",
+  "date": "2026-12-28",
+  "hyprland": "0.52.2",
+  "flake_lock_sha256": "74e4a1d3627bf6b857497337587dfdae321310a248e046b821a172dfdeee147f",
+  "notes": "Saturno 1.1.0: Fecha y hora, Luz nocturna, Tiempo de espera, Perfiles de color, Generaciones Estable/Rolling y fix DockFX VFR."
+}

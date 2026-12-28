@@ -961,6 +961,10 @@ class ControlCenterWindow(DropdownMenu):
 
     def _refresh_clock(self) -> None:
         if hasattr(self, "_clock_lbl") and self._clock_lbl is not None:
+            try:
+                time.tzset()
+            except Exception:
+                pass
             self._clock_lbl.set_text(datetime.now().strftime("%H:%M"))
 
     def _build_toggles_pill(self) -> Gtk.Box:

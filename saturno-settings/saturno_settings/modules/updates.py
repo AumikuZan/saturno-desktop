@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import datetime
+import hashlib
 import json
 import os
 import platform
@@ -38,6 +39,7 @@ FLAKE_DIR = Path("/etc/nixos")
 FLAKE_LOCK_PATH = FLAKE_DIR / "flake.lock"
 FLAKE_TARGET = "/etc/nixos#turing"
 NIX_PROFILES_DIR = Path("/nix/var/nix/profiles")
+MAX_GENERATIONS = 4
 
 SATURNO_DEFAULT_GH_REPO = "AumikuZan/saturno-desktop"
 SATURNO_REPO_CONFIG_FILE = Path.home() / ".config" / "saturno-settings" / "saturno_repo.json"
@@ -45,7 +47,26 @@ SATURNO_LOCAL_DIR = Path.home() / ".local" / "share" / "saturno-desktop"
 SATURNO_BACKUPS_DIR = SATURNO_LOCAL_DIR / "backups"
 SATURNO_STATE_FILE = SATURNO_LOCAL_DIR / "components.json"
 SATURNO_VERSION_FILE = SATURNO_LOCAL_DIR / "VERSION"
-SATURNO_DEFAULT_VERSION = "1.0.1"
+SATURNO_DEFAULT_VERSION = "1.1.0"
+UPDATE_POLICY_FILE = Path.home() / ".local" / "state" / "saturno" / "update_policy.json"
+STABLE_GCROOTS_DIR = Path.home() / ".local" / "state" / "saturno" / "stable-gcroots"
+
+
+def _parse_semver(ver: str) -> tuple[int, int, int]:
+    """Parse 'v1.1.0' / '1.0.2' into (major, minor, patch)."""
+    cleaned = str(ver or "").strip().lstrip("vV")
+    nums = re.findall(r"\d+", cleaned)
+    parts = [int(x) for x in nums[:3]]
+    while len(parts) < 3:
+        parts.append(0)
+    return (parts[0], parts[1], parts[2])
+
+
+def is_major_saturno_update(old_ver: str, new_ver: str) -> bool:
+    """Return True for major or minor version jumps (e.g. 1.0.x -> 1.1.x, 1.x -> 2.x)."""
+    o_maj, o_min, _ = _parse_semver(old_ver)
+    n_maj, n_min, _ = _parse_semver(new_ver)
+    return (n_maj, n_min) > (o_maj, o_min)
 
 
 def normalize_github_repo(raw: str) -> str:
@@ -313,11 +334,11 @@ def _backup_component(comp_id: str) -> Path | None:
             _rmtree_force(snap)
         return None
 
-    # Save version metadata and prune older snapshots (keep last 5)
+    # Save version metadata and prune older snapshots (keep last MAX_GENERATIONS = 4)
     cur_ver = _read_saturno_component_versions().get(comp_id, read_saturno_local_version())
     (snap / ".version").write_text(cur_ver + "\n", encoding="utf-8")
     all_snaps = list_component_backups(comp_id)
-    for old in all_snaps[5:]:
+    for old in all_snaps[MAX_GENERATIONS:]:
         _rmtree_force(old)
     return snap
 
@@ -431,7 +452,7 @@ def rollback_saturno_component(comp_id: str) -> tuple[bool, str]:
         return (False, f"Error en rollback: {exc}")
 
 
-def apply_saturno_component_update(comp_id: str, info: dict[str, str]) -> tuple[bool, str]:
+def apply_saturno_component_update(comp_id: str, info: dict[str, str], reload_live: bool = True) -> tuple[bool, str]:
     """Update a single Saturno component (or 'all') with automatic pre-update backup."""
     targets = [cid for cid, _, _, _ in SATURNO_COMPONENTS] if comp_id == "all" else [comp_id]
     needs_src = any(t in ("settings", "ags", "assets") for t in targets)
@@ -439,7 +460,8 @@ def apply_saturno_component_update(comp_id: str, info: dict[str, str]) -> tuple[
     repo = get_saturno_gh_repo()
     tarball_url = info.get("tarball_url") or f"https://github.com/{repo}/archive/refs/heads/main.tar.gz"
     bin_url = info.get("bin_url") or ""
-    remote_ver = info.get("remote") or read_saturno_local_version()
+    prev_ver = info.get("local") or read_saturno_local_version()
+    remote_ver = info.get("remote") or prev_ver
     headers = {"User-Agent": "Turing-Saturno-Updater/1.0"}
 
     if needs_bin and not bin_url:
@@ -534,8 +556,15 @@ def apply_saturno_component_update(comp_id: str, info: dict[str, str]) -> tuple[
             SATURNO_LOCAL_DIR.mkdir(parents=True, exist_ok=True)
             SATURNO_VERSION_FILE.write_text(f"{remote_ver}\n", encoding="utf-8")
 
-        for t in targets:
-            _reload_component(t)
+        if reload_live:
+            for t in targets:
+                _reload_component(t)
+        else:
+            # Solo actualizar symlinks de plugins + caché de fuentes antes de recargar el compositor
+            if "assets" in targets:
+                _reload_component("assets")
+            if "plugins" in targets:
+                _reload_component("plugins")
         return (True, f"Actualizado a v{remote_ver}.")
     except OSError as exc:
         where = f" ({exc.filename})" if getattr(exc, "filename", None) else ""
@@ -610,7 +639,7 @@ def check_saturno_github_latest() -> dict[str, str]:
 
 def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
     """Download and inject the latest Saturno Desktop without compiling or sudo."""
-    tarball_url = info.get("tarball_url") or f"https://github.com/{SATURNO_GH_REPO}/archive/refs/heads/main.tar.gz"
+    tarball_url = info.get("tarball_url") or f"https://github.com/{get_saturno_gh_repo()}/archive/refs/heads/main.tar.gz"
     bin_url = info.get("bin_url") or ""
     remote_ver = info.get("remote") or read_saturno_local_version()
     headers = {"User-Agent": "Turing-Saturno-Updater/1.0"}
@@ -875,6 +904,284 @@ def check_remote_flake_updates(inputs: list[dict[str, str]]) -> tuple[bool, list
     return (any_ok, outdated)
 
 
+def read_update_policy() -> dict:
+    """Read local update channel ('stable' | 'rolling') and stable-flagged NixOS generation IDs."""
+    default = {
+        "channel": "stable",
+        "stable_generations": [],
+    }
+    try:
+        if UPDATE_POLICY_FILE.is_file():
+            data = json.loads(UPDATE_POLICY_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                ch = str(data.get("channel") or "stable").strip().lower()
+                default["channel"] = "rolling" if ch == "rolling" else "stable"
+                gens = data.get("stable_generations")
+                if isinstance(gens, list):
+                    default["stable_generations"] = sorted(
+                        {int(g) for g in gens if isinstance(g, (int, str)) and str(g).isdigit()},
+                        reverse=True,
+                    )
+    except Exception:
+        pass
+    return default
+
+
+def write_update_policy(policy: dict) -> dict:
+    clean = {
+        "channel": "rolling" if str(policy.get("channel") or "").lower() == "rolling" else "stable",
+        "stable_generations": sorted(
+            {int(g) for g in (policy.get("stable_generations") or []) if str(g).isdigit()},
+            reverse=True,
+        ),
+    }
+    try:
+        UPDATE_POLICY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = UPDATE_POLICY_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(clean, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, UPDATE_POLICY_FILE)
+    except OSError:
+        pass
+    return clean
+
+
+def get_update_channel() -> str:
+    return str(read_update_policy().get("channel", "stable"))
+
+
+def set_update_channel(channel: str) -> str:
+    pol = read_update_policy()
+    pol["channel"] = "rolling" if channel == "rolling" else "stable"
+    return str(write_update_policy(pol)["channel"])
+
+
+def _sync_stable_gcroot(gen_id: int, enabled: bool) -> None:
+    """Create or remove a per-user Nix GC root so stable-flagged generations are never garbage-collected."""
+    root_link = STABLE_GCROOTS_DIR / f"system-gen-{gen_id}"
+    if enabled:
+        profile_link = NIX_PROFILES_DIR / f"system-{gen_id}-link"
+        if not profile_link.exists():
+            return
+        try:
+            STABLE_GCROOTS_DIR.mkdir(parents=True, exist_ok=True)
+            target = os.path.realpath(profile_link)
+            if nix_which("nix-store"):
+                subprocess.run(
+                    ["nix-store", "--realise", target, "--add-root", str(root_link)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=10.0,
+                    check=False,
+                )
+            else:
+                if root_link.is_symlink() or root_link.exists():
+                    root_link.unlink()
+                root_link.symlink_to(target)
+        except Exception:
+            pass
+    else:
+        try:
+            if root_link.is_symlink() or root_link.exists():
+                root_link.unlink()
+        except OSError:
+            pass
+
+
+def toggle_stable_generation(gen_id: int) -> tuple[bool, list[int]]:
+    """Toggle the 'Estable' flag for a NixOS generation. Returns (is_now_stable, all_stable_ids)."""
+    pol = read_update_policy()
+    cur = set(pol.get("stable_generations") or [])
+    if gen_id in cur:
+        cur.remove(gen_id)
+        now_stable = False
+    else:
+        cur.add(gen_id)
+        now_stable = True
+    pol["stable_generations"] = sorted(cur, reverse=True)
+    saved = write_update_policy(pol)
+    _sync_stable_gcroot(gen_id, now_stable)
+    return (now_stable, list(saved["stable_generations"]))
+
+
+def _read_gen_kernel_version(gen_path: Path) -> str:
+    try:
+        klink = gen_path / "kernel"
+        if klink.exists():
+            real = os.path.realpath(klink)
+            m = re.search(r"linux-([0-9]+\.[0-9]+\.[0-9]+[^/]*)", real)
+            if m:
+                return m.group(1)
+    except OSError:
+        pass
+    return ""
+
+
+def list_system_generations(profiles_dir: Path = NIX_PROFILES_DIR) -> list[dict]:
+    """Return installed NixOS system generations sorted newest-first with Stable flag metadata."""
+    active_gen, _ = read_system_generation(profiles_dir)
+    stable_ids = set(read_update_policy().get("stable_generations") or [])
+    gens: list[dict] = []
+    try:
+        if profiles_dir.exists():
+            for entry in profiles_dir.glob("system-*-link"):
+                m = re.match(r"^system-(\d+)-link$", entry.name)
+                if not m:
+                    continue
+                gid = int(m.group(1))
+                try:
+                    mtime = entry.lstat().st_mtime
+                    date_str = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M")
+                except OSError:
+                    date_str = ""
+                gens.append(
+                    {
+                        "id": gid,
+                        "path": str(entry),
+                        "date": date_str,
+                        "kernel": _read_gen_kernel_version(entry),
+                        "is_active": (gid == active_gen),
+                        "is_stable": (gid in stable_ids),
+                    }
+                )
+    except OSError:
+        pass
+    gens.sort(key=lambda g: g["id"], reverse=True)
+    return gens
+
+
+def build_prune_generations_step(max_keep: int = MAX_GENERATIONS) -> UpdateStep:
+    """Keep at most max_keep recent generations (counting active as #1) plus all Stable-flagged generations."""
+    pol = read_update_policy()
+    stable_ids = set(pol.get("stable_generations") or [])
+    gens = list_system_generations()
+    recent_kept = 0
+    to_delete: list[str] = []
+    for g in gens:
+        if g["is_active"]:
+            recent_kept += 1
+            continue
+        if g["is_stable"] or g["id"] in stable_ids:
+            continue
+        if recent_kept < max_keep:
+            recent_kept += 1
+        else:
+            to_delete.append(str(g["id"]))
+
+    nix_env_bin = nix_which("nix-env") or "/run/current-system/sw/bin/nix-env"
+    nix_gc_bin = nix_which("nix-collect-garbage") or "/run/current-system/sw/bin/nix-collect-garbage"
+
+    if to_delete:
+        ids_str = " ".join(to_delete)
+        script = (
+            f"{nix_env_bin} --profile /nix/var/nix/profiles/system --delete-generations {ids_str} && "
+            f"{nix_gc_bin} && "
+            "(/run/current-system/bin/switch-to-configuration boot || true)"
+        )
+    else:
+        # Dynamic fallback (used when chained right after a nixos-rebuild switch that creates a new generation)
+        script = (
+            f"KEEP_STABLE=' {' '.join(str(x) for x in sorted(stable_ids))} '; "
+            "ACTIVE=$(readlink /nix/var/nix/profiles/system 2>/dev/null | sed -n 's/.*system-\\([0-9]*\\)-link/\\1/p'); "
+            "DEL=''; CNT=0; [ -n \"$ACTIVE\" ] && CNT=1; "
+            "for p in $(ls -1 /nix/var/nix/profiles/system-*-link 2>/dev/null | sed -n 's/.*system-\\([0-9]*\\)-link/\\1/p' | sort -rn); do "
+            "  if [ \"$p\" = \"$ACTIVE\" ] || echo \"$KEEP_STABLE\" | grep -q \" $p \"; then continue; fi; "
+            f"  if [ \"$CNT\" -lt {max_keep} ]; then CNT=$((CNT+1)); else DEL=\"$DEL $p\"; fi; "
+            "done; "
+            f"if [ -n \"$DEL\" ]; then {nix_env_bin} --profile /nix/var/nix/profiles/system --delete-generations $DEL; fi; "
+            f"{nix_gc_bin}; "
+            "(/run/current-system/bin/switch-to-configuration boot || true)"
+        )
+
+    return UpdateStep(
+        f"Conservando máx. {max_keep} generaciones (+ Estables)",
+        ["bash", "-c", script],
+        needs_sudo=True,
+    )
+
+
+def _sha256_file(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def check_authorized_stable_channel() -> dict:
+    """Check GitHub authorized Stable channel manifest (channel/stable.json) without modifying local state."""
+    repo = get_saturno_gh_repo()
+    local_sha = _sha256_file(FLAKE_LOCK_PATH)
+    manifest_url = f"https://raw.githubusercontent.com/{repo}/main/channel/stable.json"
+    lock_url = f"https://raw.githubusercontent.com/{repo}/main/channel/flake.lock"
+    headers = {"User-Agent": "SaturnoSettings/1.0"}
+    try:
+        req = urllib.request.Request(manifest_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        if not isinstance(data, dict):
+            return {"ok": False, "authorized": False, "has_update": False, "local_sha": local_sha}
+        remote_sha = str(data.get("flake_lock_sha256") or "").strip().lower()
+        auth_id = str(data.get("authorized_id") or "").strip()
+        label = str(data.get("label") or auth_id or "Actualización estable").strip()
+        date_str = str(data.get("date") or "").strip()
+        notes = str(data.get("notes") or "").strip()
+        has_update = bool(remote_sha and local_sha and remote_sha != local_sha.lower())
+        return {
+            "ok": True,
+            "authorized": True,
+            "has_update": has_update,
+            "id": auth_id,
+            "label": label,
+            "date": date_str,
+            "notes": notes,
+            "lock_url": lock_url,
+            "lock_sha256": remote_sha,
+            "local_sha": local_sha,
+        }
+    except Exception:
+        # Sin autorización publicada aún en GitHub -> mantener congelado en Estable
+        return {
+            "ok": True,
+            "authorized": False,
+            "has_update": False,
+            "id": "",
+            "label": "",
+            "date": "",
+            "notes": "",
+            "lock_url": lock_url,
+            "lock_sha256": "",
+            "local_sha": local_sha,
+        }
+
+
+def build_apply_authorized_stable_steps(chan_info: dict) -> list[UpdateStep]:
+    """Download authorized channel/flake.lock from GitHub, verify SHA-256, rebuild, and prune (>4)."""
+    lock_url = str(chan_info.get("lock_url") or "")
+    expected_sha = str(chan_info.get("lock_sha256") or "").strip().lower()
+    py_fetch = (
+        "import hashlib, os, urllib.request, sys; "
+        f"url={lock_url!r}; exp={expected_sha!r}; dst={str(FLAKE_LOCK_PATH)!r}; "
+        "req=urllib.request.Request(url, headers={'User-Agent':'SaturnoSettings/1.0'}); "
+        "data=urllib.request.urlopen(req, timeout=20).read(); "
+        "got=hashlib.sha256(data).hexdigest().lower(); "
+        "assert not exp or got==exp, f'SHA256 mismatch: {got} != {exp}'; "
+        "tmp=dst+'.saturno.tmp'; open(tmp,'wb').write(data); os.replace(tmp, dst); "
+        "print(f'flake.lock autorizado verificado ({got[:12]})')"
+    )
+    return [
+        UpdateStep(
+            "Descargando flake.lock autorizado",
+            ["python3", "-c", py_fetch],
+            needs_sudo=True,
+        ),
+        UpdateStep(
+            "Aplicando generación estable autorizada",
+            ["nixos-rebuild", "switch", "--flake", FLAKE_TARGET],
+            needs_sudo=True,
+        ),
+        build_prune_generations_step(MAX_GENERATIONS),
+    ]
+
+
 def read_system_generation(profiles_dir: Path = NIX_PROFILES_DIR) -> tuple[int | None, int]:
     """Return (active_generation_number, total_generations_count)."""
     active_gen: int | None = None
@@ -921,9 +1228,21 @@ def read_root_disk_usage() -> tuple[float, float, float]:
 
 
 def _has_cached_sudo() -> bool:
-    """Return True if sudo currently does not require a password."""
-    ok, _, _ = run_cmd(["sudo", "-n", "true"], timeout=2.0)
-    return ok
+    """Return True if sudo works without a password in the same detached session context as _execute_job."""
+    try:
+        proc = subprocess.run(
+            ["sudo", "-n", "true"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2.0,
+            env=build_clean_env(),
+            start_new_session=True,
+            check=False,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def _verify_sudo_password(password: str) -> bool:
@@ -968,6 +1287,11 @@ class UpdatesModule(SettingsModule):
         self._status_group: Adw.PreferencesGroup | None = None
         self._status_row: Adw.ActionRow | None = None
         self._check_btn: Gtk.Button | None = None
+        self._sys_upd_btn: Gtk.Button | None = None
+        self._kern_upd_btn: Gtk.Button | None = None
+        self._rolling_switch: Adw.SwitchRow | None = None
+        self._rolling_guard: bool = False
+        self._stable_channel_info: dict = {}
         self._system_row: Adw.ActionRow | None = None
         self._reboot_row: Adw.ActionRow | None = None
 
@@ -975,6 +1299,9 @@ class UpdatesModule(SettingsModule):
         self._available_rows: list[Gtk.Widget] = []
         self._available_buttons: list[Gtk.Button] = []
 
+        self._gens_group: Adw.PreferencesGroup | None = None
+        self._gen_rows: list[Gtk.Widget] = []
+        self._gen_buttons: list[Gtk.Button] = []
         self._disk_row: Adw.ActionRow | None = None
         self._inputs_group: Adw.PreferencesGroup | None = None
         self._input_rows: list[Gtk.Widget] = []
@@ -991,6 +1318,8 @@ class UpdatesModule(SettingsModule):
 
         self._static_action_buttons: list[Gtk.Button] = []
         self._summary: str = self.meta.subtitle_default
+        # In-RAM sudo auth cache (5 min TTL) so deleting multiple generations asks password only once
+        self._sudo_cache: tuple[float, str] | None = None
 
     def get_live_summary(self) -> str:
         return self._summary
@@ -1090,26 +1419,29 @@ class UpdatesModule(SettingsModule):
         sys_upd_btn = Gtk.Button(label="Actualizar")
         sys_upd_btn.add_css_class("suggested-action")
         sys_upd_btn.add_css_class("pill")
-        sys_upd_btn.connect("clicked", lambda *_: self._start_job(
-            "Actualizando sistema",
-            [
-                UpdateStep(
-                    "Actualizando Nixpkgs y Home Manager",
-                    ["nix", "flake", "update", "nixpkgs", "home-manager", "--flake", str(FLAKE_DIR)],
-                    needs_sudo=True,
-                ),
-                UpdateStep(
-                    "Aplicando nueva generación",
-                    ["nixos-rebuild", "switch", "--flake", FLAKE_TARGET],
-                    needs_sudo=True,
-                ),
-            ],
-        ))
+        sys_upd_btn.connect("clicked", lambda *_: self._on_system_update_clicked())
+        self._sys_upd_btn = sys_upd_btn
         self._static_action_buttons.append(sys_upd_btn)
         sys_btns.append(self._check_btn)
         sys_btns.append(sys_upd_btn)
         self._status_row.add_suffix(sys_btns)
         self._status_group.add(self._status_row)
+
+        is_rolling = get_update_channel() == "rolling"
+        self._rolling_switch = Adw.SwitchRow(
+            title="Rolling / Experimental",
+            subtitle=(
+                "Activo · Actualiza directo desde Nixpkgs y kernel upstream"
+                if is_rolling
+                else "Congelado · Solo actualiza con autorización en GitHub"
+            ),
+        )
+        self._rolling_switch.add_prefix(Gtk.Image.new_from_icon_name("preferences-system-symbolic"))
+        self._rolling_guard = True
+        self._rolling_switch.set_active(is_rolling)
+        self._rolling_guard = False
+        self._rolling_switch.connect("notify::active", self._on_rolling_toggled)
+        self._status_group.add(self._rolling_switch)
 
         self._system_row = Adw.ActionRow(
             title=f"Kernel · Linux {platform.release()}",
@@ -1118,6 +1450,7 @@ class UpdatesModule(SettingsModule):
         self._system_row.add_prefix(Gtk.Image.new_from_icon_name("computer-symbolic"))
         kern_upd_btn = Gtk.Button(label="Actualizar", valign=Gtk.Align.CENTER)
         kern_upd_btn.add_css_class("pill")
+        kern_upd_btn.set_sensitive(is_rolling)
         kern_upd_btn.connect("clicked", lambda *_: self._confirm_action(
             heading="¿Actualizar kernel?",
             body="Actualiza nix-cachyos-kernel y aplica la generación. Requiere reinicio.",
@@ -1136,9 +1469,11 @@ class UpdatesModule(SettingsModule):
                         ["nixos-rebuild", "switch", "--flake", FLAKE_TARGET],
                         needs_sudo=True,
                     ),
+                    build_prune_generations_step(MAX_GENERATIONS),
                 ],
             ),
         ))
+        self._kern_upd_btn = kern_upd_btn
         self._static_action_buttons.append(kern_upd_btn)
         self._system_row.add_suffix(kern_upd_btn)
         self._status_group.add(self._system_row)
@@ -1251,7 +1586,16 @@ class UpdatesModule(SettingsModule):
         self._sys_app_rows: list[Gtk.Widget] = []
         page.add(self._apps_group)
 
-        # 4. Flake
+        # 4. Generaciones del sistema (máx. 4 + protección Estable + rollback directo)
+        self._gens_group = Adw.PreferencesGroup(
+            title="Generaciones del sistema",
+            description=f"Máximo {MAX_GENERATIONS} generaciones · Las marcadas como Estable quedan protegidas",
+        )
+        self._gen_rows = []
+        self._gen_buttons = []
+        page.add(self._gens_group)
+
+        # 5. Flake
         self._inputs_group = Adw.PreferencesGroup(title="Flake")
         page.add(self._inputs_group)
 
@@ -1263,49 +1607,15 @@ class UpdatesModule(SettingsModule):
             subtitle="Calculando...",
         )
         self._disk_row.add_prefix(Gtk.Image.new_from_icon_name("drive-harddisk-symbolic"))
-        gc_btn = Gtk.Button(label="Limpiar (>14d)", valign=Gtk.Align.CENTER)
+        gc_btn = Gtk.Button(label=f"Limpiar (>{MAX_GENERATIONS} gen)", valign=Gtk.Align.CENTER)
         gc_btn.add_css_class("pill")
         gc_btn.connect("clicked", lambda *_: self._start_job(
-            "Limpiando generaciones (>14d)",
-            [
-                UpdateStep(
-                    "Eliminando generaciones antiguas",
-                    ["nix-collect-garbage", "--delete-older-than", "14d"],
-                    needs_sudo=True,
-                ),
-            ],
+            f"Limpiando generaciones (>{MAX_GENERATIONS})",
+            [build_prune_generations_step(MAX_GENERATIONS)],
         ))
         self._disk_row.add_suffix(gc_btn)
         self._static_action_buttons.append(gc_btn)
         maint_group.add(self._disk_row)
-
-        rollback_row = Adw.ActionRow(
-            title="Restaurar generación anterior",
-            subtitle="Revierte el sistema sin borrar archivos",
-        )
-        rollback_row.add_prefix(Gtk.Image.new_from_icon_name("edit-undo-symbolic"))
-        rb_btn = Gtk.Button(label="Rollback", valign=Gtk.Align.CENTER)
-        rb_btn.add_css_class("destructive-action")
-        rb_btn.add_css_class("pill")
-        rb_btn.connect("clicked", lambda *_: self._confirm_action(
-            heading="¿Revertir a la generación anterior?",
-            body="El sistema volverá a la generación previa de NixOS sin borrar tus archivos personales.",
-            confirm_label="Revertir ahora",
-            destructive=True,
-            on_confirm=lambda: self._start_job(
-                "Revirtiendo NixOS a la generación anterior",
-                [
-                    UpdateStep(
-                        "Activando generación anterior",
-                        ["nixos-rebuild", "switch", "--rollback"],
-                        needs_sudo=True,
-                    ),
-                ],
-            ),
-        ))
-        rollback_row.add_suffix(rb_btn)
-        self._static_action_buttons.append(rb_btn)
-        maint_group.add(rollback_row)
         page.add(maint_group)
 
         self._check_saturno_async()
@@ -1385,7 +1695,8 @@ class UpdatesModule(SettingsModule):
                 if self._saturno_row is not None:
                     self._saturno_row.set_title(f"Saturno Desktop v{local_v}")
                     if rem_v != local_v:
-                        self._saturno_row.set_subtitle(f"Disponible v{rem_v}")
+                        suffix = " · Recarga compositor" if is_major_saturno_update(local_v, rem_v) else ""
+                        self._saturno_row.set_subtitle(f"Disponible v{rem_v}{suffix}")
                     else:
                         self._saturno_row.set_subtitle(f"Al día (v{rem_v})")
                 if self._saturno_update_btn is not None:
@@ -1413,14 +1724,50 @@ class UpdatesModule(SettingsModule):
             btn.set_sensitive(enabled and bool(list_component_backups(cid)))
 
     def _run_saturno_component_async(self, comp_id: str) -> None:
+        info = dict(self._saturno_latest_info)
+        local_v = info.get("local") or read_saturno_local_version()
+        rem_v = info.get("remote") or local_v
+        needs_compositor_reload = (
+            comp_id in ("all", "plugins") and is_major_saturno_update(local_v, rem_v)
+        )
+
+        if needs_compositor_reload:
+            self._confirm_action(
+                heading=f"Actualización mayor a v{rem_v}",
+                body="Al terminar se recargará el compositor (Hyprland) para aplicar los cambios completos. Guarda tu trabajo antes de continuar.",
+                confirm_label="Actualizar y recargar",
+                destructive=False,
+                on_confirm=lambda: self._execute_saturno_component_async(comp_id, info, reload_compositor=True),
+            )
+            return
+
+        self._execute_saturno_component_async(comp_id, info, reload_compositor=False)
+
+    def _execute_saturno_component_async(
+        self,
+        comp_id: str,
+        info: dict[str, str],
+        reload_compositor: bool = False,
+    ) -> None:
         self._set_saturno_buttons_sensitive(False)
         target_row = self._saturno_row if comp_id == "all" else self._saturno_comp_rows.get(comp_id)
         if target_row is not None:
             target_row.set_subtitle("Respaldando y actualizando...")
-        info = dict(self._saturno_latest_info)
 
         def _done(res: tuple[bool, str] | None, err: Exception | None) -> None:
             ok, msg = res if res else (False, str(err or "Error desconocido"))
+            if ok and reload_compositor and (nix_which("hyprctl") or shutil.which("hyprctl")):
+                if target_row is not None:
+                    target_row.set_subtitle(f"{msg} Recargando compositor...")
+
+                def _trigger_compositor_reload() -> bool:
+                    hyprctl_bin = nix_which("hyprctl") or shutil.which("hyprctl") or "hyprctl"
+                    _spawn_detached([hyprctl_bin, "dispatch", "exit"])
+                    return False
+
+                GLib.timeout_add(1200, _trigger_compositor_reload)
+                return
+
             self._set_saturno_buttons_sensitive(True)
             self._refresh_saturno_component_rows()
             if target_row is not None:
@@ -1428,7 +1775,10 @@ class UpdatesModule(SettingsModule):
             if ok and comp_id == "all":
                 self._check_saturno_async()
 
-        run_bg_async(lambda: apply_saturno_component_update(comp_id, info), _done)
+        run_bg_async(
+            lambda: apply_saturno_component_update(comp_id, info, reload_live=not reload_compositor),
+            _done,
+        )
 
     def _confirm_saturno_rollback(self, comp_id: str, label: str) -> None:
         self._confirm_action(
@@ -1480,9 +1830,13 @@ class UpdatesModule(SettingsModule):
         else:
             dialog.set_response_appearance("confirm", Adw.ResponseAppearance.SUGGESTED)
 
+        fired = {"done": False}
+
         def _on_response(_dlg, response: str) -> None:
-            if response == "confirm":
-                on_confirm()
+            if response == "confirm" and not fired["done"]:
+                fired["done"] = True
+                # Defer 120ms so Adw.AlertDialog finishes dismissing before any chained dialog opens
+                GLib.timeout_add(120, lambda: (on_confirm(), False)[1])
 
         dialog.connect("response", _on_response)
         dialog.present(parent)
@@ -1499,56 +1853,21 @@ class UpdatesModule(SettingsModule):
             ),
         )
 
-    def _prompt_sudo_password(self, job_title: str, on_authenticated: Callable[[str], None]) -> None:
-        parent = self._get_parent_window()
-        dialog = Adw.AlertDialog(
-            heading="Autorización requerida",
-            body=f"Introduce tu contraseña para iniciar: {job_title}",
-        )
-        dialog.add_response("cancel", "Cancelar")
-        dialog.add_response("auth", "Autorizar")
-        dialog.set_default_response("auth")
-        dialog.set_close_response("cancel")
-        dialog.set_response_appearance("auth", Adw.ResponseAppearance.SUGGESTED)
-
-        entry = Gtk.PasswordEntry()
-        entry.set_show_peek_icon(True)
-        entry.set_property("placeholder-text", "Contraseña de administrador")
-        dialog.set_extra_child(entry)
-        entry.connect("activate", lambda *_: dialog.response("auth"))
-
-        def _on_response(_dlg, response: str) -> None:
-            if response != "auth":
-                return
-            password = entry.get_text()
-            if not password:
-                self._prompt_sudo_password_retry(job_title, "Introduce tu contraseña para continuar.", on_authenticated)
-                return
-
-            run_bg_async(
-                lambda: _verify_sudo_password(password),
-                lambda ok, _e: on_authenticated(password)
-                if ok
-                else self._prompt_sudo_password_retry(job_title, "Contraseña incorrecta. Intenta de nuevo.", on_authenticated),
-            )
-
-        dialog.connect("response", _on_response)
-        dialog.present(parent)
-        entry.grab_focus()
-
-    def _prompt_sudo_password_retry(
+    def _prompt_sudo_password(
         self,
         job_title: str,
-        error_msg: str,
         on_authenticated: Callable[[str], None],
+        error_msg: str | None = None,
     ) -> None:
         parent = self._get_parent_window()
-        dialog = Adw.AlertDialog(
-            heading="Autorización requerida",
-            body=f"{error_msg}\n\nOperación: {job_title}",
+        body = (
+            f"{error_msg}\n\nOperación: {job_title}"
+            if error_msg
+            else f"Introduce tu contraseña para iniciar: {job_title}"
         )
+        dialog = Adw.AlertDialog(heading="Autorización requerida", body=body)
         dialog.add_response("cancel", "Cancelar")
-        dialog.add_response("auth", "Reintentar")
+        dialog.add_response("auth", "Reintentar" if error_msg else "Autorizar")
         dialog.set_default_response("auth")
         dialog.set_close_response("cancel")
         dialog.set_response_appearance("auth", Adw.ResponseAppearance.SUGGESTED)
@@ -1557,31 +1876,280 @@ class UpdatesModule(SettingsModule):
         entry.set_show_peek_icon(True)
         entry.set_property("placeholder-text", "Contraseña de administrador")
         dialog.set_extra_child(entry)
-        entry.connect("activate", lambda *_: dialog.response("auth"))
+
+        fired = {"done": False}
+
+        def _handle_password(password: str) -> None:
+            if not password:
+                GLib.timeout_add(
+                    120,
+                    lambda: (
+                        self._prompt_sudo_password(job_title, on_authenticated, "Introduce tu contraseña para continuar."),
+                        False,
+                    )[1],
+                )
+                return
+
+            def _after_verify(ok: bool | None, _e: Exception | None) -> None:
+                if ok:
+                    self._sudo_cache = (GLib.get_monotonic_time() / 1_000_000.0, password)
+                    on_authenticated(password)
+                else:
+                    self._sudo_cache = None
+                    self._prompt_sudo_password(job_title, on_authenticated, "Contraseña incorrecta. Intenta de nuevo.")
+
+            run_bg_async(lambda: _verify_sudo_password(password), _after_verify)
+
+        def _trigger_enter(*_args) -> None:
+            if fired["done"]:
+                return
+            fired["done"] = True
+            pw = entry.get_text()
+            dialog.force_close()
+            GLib.timeout_add(120, lambda p=pw: (_handle_password(p), False)[1])
 
         def _on_response(_dlg, response: str) -> None:
-            if response != "auth":
-                return
-            password = entry.get_text()
-            if not password:
-                self._prompt_sudo_password_retry(job_title, "Introduce tu contraseña para continuar.", on_authenticated)
-                return
-            run_bg_async(
-                lambda: _verify_sudo_password(password),
-                lambda ok, _e: on_authenticated(password)
-                if ok
-                else self._prompt_sudo_password_retry(job_title, "Contraseña incorrecta. Intenta de nuevo.", on_authenticated),
-            )
+            if response == "auth" and not fired["done"]:
+                fired["done"] = True
+                pw = entry.get_text()
+                GLib.timeout_add(120, lambda p=pw: (_handle_password(p), False)[1])
 
+        entry.connect("activate", _trigger_enter)
         dialog.connect("response", _on_response)
         dialog.present(parent)
         entry.grab_focus()
 
+    def _on_rolling_toggled(self, switch_row: Adw.SwitchRow, _pspec: object) -> None:
+        if self._rolling_guard:
+            return
+        is_rolling = bool(switch_row.get_active())
+        set_update_channel("rolling" if is_rolling else "stable")
+        switch_row.set_subtitle(
+            "Activo · Actualiza directo desde Nixpkgs y kernel upstream"
+            if is_rolling
+            else "Congelado · Solo actualiza con autorización en GitHub"
+        )
+        self._sync_channel_button_states()
+        self.refresh(check_remote=True, force=True)
+
+    def _sync_channel_button_states(self) -> None:
+        is_rolling = get_update_channel() == "rolling"
+        has_auth = bool(self._stable_channel_info.get("has_update", False))
+        if self._sys_upd_btn is not None:
+            can_sys = (not self._busy) and (is_rolling or has_auth)
+            self._sys_upd_btn.set_sensitive(can_sys)
+            self._sys_upd_btn.set_label("Actualizar" if (is_rolling or has_auth) else "Congelado")
+        if self._kern_upd_btn is not None:
+            self._kern_upd_btn.set_sensitive((not self._busy) and is_rolling)
+
+    def _on_system_update_clicked(self) -> None:
+        if get_update_channel() == "rolling":
+            self._start_job(
+                "Actualizando sistema (Rolling)",
+                [
+                    UpdateStep(
+                        "Actualizando Nixpkgs y Home Manager",
+                        ["nix", "flake", "update", "nixpkgs", "home-manager", "--flake", str(FLAKE_DIR)],
+                        needs_sudo=True,
+                    ),
+                    UpdateStep(
+                        "Aplicando nueva generación",
+                        ["nixos-rebuild", "switch", "--flake", FLAKE_TARGET],
+                        needs_sudo=True,
+                    ),
+                    build_prune_generations_step(MAX_GENERATIONS),
+                ],
+            )
+            return
+        if self._stable_channel_info.get("has_update"):
+            label = str(self._stable_channel_info.get("label") or "Estable autorizada")
+            self._start_job(
+                f"Instalando {label}",
+                build_apply_authorized_stable_steps(self._stable_channel_info),
+            )
+
+    def _on_toggle_stable_gen(self, gen_id: int) -> None:
+        def _work() -> list[dict]:
+            toggle_stable_generation(gen_id)
+            return list_system_generations()
+
+        run_bg_async(_work, lambda gens, _e: self._rebuild_generations_rows(gens or []))
+
+    def _confirm_delete_generation(self, gen_id: int, date_str: str, is_stable: bool) -> None:
+        warn = (
+            f"La generación #{gen_id} está marcada como Estable; al eliminarla se quitará su protección y no podrás volver a ella."
+            if is_stable
+            else f"Se eliminará la generación #{gen_id} ({date_str or 'sin fecha'}) y se liberará espacio en /nix/store."
+        )
+
+        def _do_delete() -> None:
+            nix_env_bin = nix_which("nix-env") or "/run/current-system/sw/bin/nix-env"
+            nix_gc_bin = nix_which("nix-collect-garbage") or "/run/current-system/sw/bin/nix-collect-garbage"
+            steps: list[UpdateStep] = []
+            if is_stable:
+                root_link = STABLE_GCROOTS_DIR / f"system-gen-{gen_id}"
+                steps.append(
+                    UpdateStep(
+                        f"Quitando protección Estable de #{gen_id}",
+                        [
+                            "python3",
+                            "-c",
+                            (
+                                f"import json, os; from pathlib import Path; "
+                                f"p=Path({str(UPDATE_POLICY_FILE)!r}); "
+                                f"d=json.loads(p.read_text()) if p.is_file() else {{}}; "
+                                f"d['stable_generations']=[g for g in d.get('stable_generations',[]) if int(g)!={gen_id}]; "
+                                f"p.write_text(json.dumps(d, indent=2)+'\\n'); "
+                                f"r=Path({str(root_link)!r}); r.unlink(missing_ok=True)"
+                            ),
+                        ],
+                        needs_sudo=False,
+                    )
+                )
+            steps.append(
+                UpdateStep(
+                    f"Borrando generación #{gen_id}",
+                    [nix_env_bin, "--profile", "/nix/var/nix/profiles/system", "--delete-generations", str(gen_id)],
+                    needs_sudo=True,
+                )
+            )
+            steps.append(
+                UpdateStep(
+                    "Liberando espacio en /nix/store",
+                    ["bash", "-c", f"{nix_gc_bin} && (/run/current-system/bin/switch-to-configuration boot || true)"],
+                    needs_sudo=True,
+                )
+            )
+            self._start_job(f"Eliminando Generación #{gen_id}", steps)
+
+        self._confirm_action(
+            heading=f"¿Eliminar Generación #{gen_id}?",
+            body=warn,
+            confirm_label="Eliminar",
+            destructive=True,
+            on_confirm=_do_delete,
+        )
+
+    def _confirm_rollback_generation(self, gen_id: int, date_str: str, is_stable: bool) -> None:
+        tag = " (Estable)" if is_stable else ""
+        self._confirm_action(
+            heading=f"¿Volver a Generación #{gen_id}{tag}?",
+            body=f"Se activará la generación #{gen_id} ({date_str or 'sin fecha'}) sin borrar tus archivos.",
+            confirm_label="Activar",
+            destructive=False,
+            on_confirm=lambda: self._start_job(
+                f"Activando Generación #{gen_id}{tag}",
+                [
+                    UpdateStep(
+                        f"Cambiando perfil a generación #{gen_id}",
+                        ["nix-env", "--profile", "/nix/var/nix/profiles/system", "--switch-generation", str(gen_id)],
+                        needs_sudo=True,
+                    ),
+                    UpdateStep(
+                        f"Aplicando generación #{gen_id}",
+                        [f"/nix/var/nix/profiles/system-{gen_id}-link/bin/switch-to-configuration", "switch"],
+                        needs_sudo=True,
+                    ),
+                ],
+            ),
+        )
+
+    def _rebuild_generations_rows(self, generations: list[dict]) -> None:
+        if self._gens_group is None:
+            return
+        for row in self._gen_rows:
+            self._gens_group.remove(row)
+        self._gen_rows.clear()
+        self._gen_buttons.clear()
+
+        if not generations:
+            empty = Adw.ActionRow(title="Sin generaciones detectadas", subtitle="/nix/var/nix/profiles")
+            self._gens_group.add(empty)
+            self._gen_rows.append(empty)
+            return
+
+        # Quick shortcut to the newest Stable-flagged generation when not currently active
+        stable_inactive = [g for g in generations if g["is_stable"] and not g["is_active"]]
+        if stable_inactive:
+            top_st = stable_inactive[0]
+            qrow = Adw.ActionRow(
+                title=f"Volver a Estable (#{top_st['id']})",
+                subtitle=f"{top_st['date']}{' · Linux ' + top_st['kernel'] if top_st['kernel'] else ''}",
+            )
+            qrow.add_prefix(Gtk.Image.new_from_icon_name("starred-symbolic"))
+            qbtn = Gtk.Button(label="Rollback Estable", valign=Gtk.Align.CENTER)
+            qbtn.add_css_class("suggested-action")
+            qbtn.add_css_class("pill")
+            qbtn.set_sensitive(not self._busy)
+            qbtn.connect("clicked", lambda *_, g=top_st: self._confirm_rollback_generation(g["id"], g["date"], True))
+            qrow.add_suffix(qbtn)
+            self._gens_group.add(qrow)
+            self._gen_rows.append(qrow)
+            self._gen_buttons.append(qbtn)
+
+        for g in generations:
+            gid = g["id"]
+            is_act = g["is_active"]
+            is_st = g["is_stable"]
+            badges = []
+            if is_act:
+                badges.append("Activa")
+            if is_st:
+                badges.append("Estable")
+            title = f"Generación #{gid}" + (f" · {' · '.join(badges)}" if badges else "")
+            sub_bits = [b for b in (g["date"], f"Linux {g['kernel']}" if g["kernel"] else "") if b]
+            row = Adw.ActionRow(title=title, subtitle=" · ".join(sub_bits) or g["path"])
+            icon_name = "emblem-ok-symbolic" if is_act else ("starred-symbolic" if is_st else "document-open-recent-symbolic")
+            row.add_prefix(Gtk.Image.new_from_icon_name(icon_name))
+
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
+
+            # Flag / Stable toggle button
+            flag_btn = Gtk.Button()
+            flag_btn.add_css_class("pill")
+            if is_st:
+                flag_btn.add_css_class("suggested-action")
+                flag_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+                flag_box.append(Gtk.Image.new_from_icon_name("starred-symbolic"))
+                flag_box.append(Gtk.Label(label="Estable"))
+                flag_btn.set_child(flag_box)
+                flag_btn.set_tooltip_text("Quitar etiqueta Estable (dejará de estar protegida)")
+            else:
+                flag_btn.set_icon_name("non-starred-symbolic")
+                flag_btn.set_tooltip_text("Marcar como Estable (protegida contra limpieza)")
+            flag_btn.connect("clicked", lambda *_, n=gid: self._on_toggle_stable_gen(n))
+            box.append(flag_btn)
+
+            if not is_act:
+                rb = Gtk.Button(label="Rollback")
+                rb.add_css_class("pill")
+                rb.set_sensitive(not self._busy)
+                rb.connect("clicked", lambda *_, n=gid, d=g["date"], s=is_st: self._confirm_rollback_generation(n, d, s))
+                box.append(rb)
+                self._gen_buttons.append(rb)
+
+                del_btn = Gtk.Button(icon_name="user-trash-symbolic")
+                del_btn.add_css_class("circular")
+                del_btn.add_css_class("flat")
+                del_btn.set_tooltip_text(f"Eliminar Generación #{gid}")
+                del_btn.set_sensitive(not self._busy)
+                del_btn.connect("clicked", lambda *_, n=gid, d=g["date"], s=is_st: self._confirm_delete_generation(n, d, s))
+                box.append(del_btn)
+                self._gen_buttons.append(del_btn)
+
+            row.add_suffix(box)
+            self._gens_group.add(row)
+            self._gen_rows.append(row)
+
     def _set_actions_sensitive(self, sensitive: bool) -> None:
-        for btn in (*self._static_action_buttons, *self._available_buttons):
+        for btn in (*self._static_action_buttons, *self._available_buttons, *self._gen_buttons):
             btn.set_sensitive(sensitive)
         if self._check_btn and not self._checking:
             self._check_btn.set_sensitive(sensitive)
+        if self._rolling_switch is not None:
+            self._rolling_switch.set_sensitive(sensitive)
+        if sensitive:
+            self._sync_channel_button_states()
 
     def _start_pulse(self) -> None:
         self._stop_pulse()
@@ -1620,6 +2188,10 @@ class UpdatesModule(SettingsModule):
 
         needs_sudo = any(step.needs_sudo for step in steps)
         if needs_sudo:
+            now_s = GLib.get_monotonic_time() / 1_000_000.0
+            if self._sudo_cache is not None and (now_s - self._sudo_cache[0]) < 300.0:
+                self._execute_job(title, steps, password=self._sudo_cache[1])
+                return
             run_bg_async(
                 _has_cached_sudo,
                 lambda cached, _e: self._execute_job(title, steps, password=None)
@@ -1638,6 +2210,12 @@ class UpdatesModule(SettingsModule):
 
         if self._progress_group:
             self._progress_group.set_visible(True)
+            # Scroll to top so the user always sees live progress when triggering actions below
+            if self._page is not None and hasattr(self._page, "scroll_to_top"):
+                try:
+                    self._page.scroll_to_top()
+                except Exception:
+                    pass
         if self._progress_row:
             self._progress_row.set_title(title)
             self._progress_row.set_subtitle("Iniciando...")
@@ -1665,6 +2243,13 @@ class UpdatesModule(SettingsModule):
             pw_local = password
 
             try:
+                log_fh = None
+                try:
+                    log_fh = open("/tmp/saturno-updates.log", "a", encoding="utf-8")
+                    log_fh.write(f"\n=== {title} ({datetime.datetime.now().isoformat(timespec='seconds')}) ===\n")
+                except OSError:
+                    log_fh = None
+
                 for idx, step in enumerate(steps, start=1):
                     if self._cancel_requested:
                         ok_all = False
@@ -1681,7 +2266,7 @@ class UpdatesModule(SettingsModule):
 
                     if step.needs_sudo:
                         if pw_local is not None:
-                            cmd = ["sudo", "-S", "-p", "", *step.cmd]
+                            cmd = ["sudo", "-S", "-k", "-p", "", *step.cmd]
                         else:
                             cmd = ["sudo", "-n", *step.cmd]
                     else:
@@ -1719,6 +2304,11 @@ class UpdatesModule(SettingsModule):
                     if proc.stdout is not None:
                         for raw_line in proc.stdout:
                             clean_line = _ANSI_RE.sub("", raw_line).strip()
+                            if log_fh is not None:
+                                try:
+                                    log_fh.write(raw_line)
+                                except OSError:
+                                    pass
                             GLib.idle_add(self._append_log, raw_line)
                             if clean_line:
                                 last_line = clean_line
@@ -1726,6 +2316,12 @@ class UpdatesModule(SettingsModule):
                                 GLib.idle_add(self._on_step_progress, f"{step_header} — {preview}", None)
 
                     rc = proc.wait()
+                    if log_fh is not None:
+                        try:
+                            log_fh.write(f"[step {idx} rc={rc}]\n")
+                            log_fh.flush()
+                        except OSError:
+                            pass
                     with self._proc_lock:
                         self._active_proc = None
 
@@ -1743,6 +2339,11 @@ class UpdatesModule(SettingsModule):
                     GLib.idle_add(self._append_log, f"✓ Paso {idx} completado\n")
             finally:
                 pw_local = None
+                if log_fh is not None:
+                    try:
+                        log_fh.close()
+                    except OSError:
+                        pass
                 with self._proc_lock:
                     self._active_proc = None
 
@@ -1816,6 +2417,8 @@ class UpdatesModule(SettingsModule):
 
     def _query_state(self, check_remote: bool = True) -> dict:
         kernel = platform.release()
+        channel = get_update_channel()
+        generations = list_system_generations()
         active_gen, total_gens = read_system_generation()
         reboot_needed = needs_reboot_for_kernel()
         used_gb, free_gb, total_gb = read_root_disk_usage()
@@ -1831,8 +2434,14 @@ class UpdatesModule(SettingsModule):
 
         flake_checked = False
         flake_updates: list[dict[str, str]] = []
-        if check_remote and inputs:
-            flake_checked, flake_updates = check_remote_flake_updates(inputs)
+        stable_channel: dict = {"ok": True, "authorized": False, "has_update": False}
+        if check_remote:
+            if channel == "rolling":
+                if inputs:
+                    flake_checked, flake_updates = check_remote_flake_updates(inputs)
+            else:
+                stable_channel = check_authorized_stable_channel()
+                flake_checked = bool(stable_channel.get("ok"))
 
         flatpak_installed = nix_which("flatpak") is not None
         flatpak_updates: list[tuple[str, str]] = []
@@ -1856,6 +2465,8 @@ class UpdatesModule(SettingsModule):
 
         return {
             "kernel": kernel,
+            "channel": channel,
+            "generations": generations,
             "active_gen": active_gen,
             "total_gens": total_gens,
             "reboot_needed": reboot_needed,
@@ -1864,6 +2475,7 @@ class UpdatesModule(SettingsModule):
             "lock_date": lock_date,
             "flake_checked": flake_checked,
             "flake_updates": flake_updates,
+            "stable_channel": stable_channel,
             "flatpak_installed": flatpak_installed,
             "flatpak_checked": flatpak_checked,
             "flatpak_updates": flatpak_updates,
@@ -1892,21 +2504,41 @@ class UpdatesModule(SettingsModule):
         self,
         flake_updates: list[dict[str, str]],
         flatpak_updates: list[tuple[str, str]],
+        stable_channel: dict | None = None,
     ) -> None:
         self._clear_available_rows()
         if self._status_group is None:
             return
 
-        total_items = len(flake_updates) + (1 if flatpak_updates else 0)
+        has_auth_stable = bool(stable_channel and stable_channel.get("has_update"))
+        total_items = (1 if has_auth_stable else 0) + len(flake_updates) + (1 if flatpak_updates else 0)
         if total_items == 0:
             return
 
-        # Re-order so available updates appear right below _status_row (above Kernel)
-        pinned_tail = [w for w in (self._system_row, self._reboot_row) if w is not None]
+        # Re-order so available updates appear right below _status_row (above Rolling switch & Kernel)
+        pinned_tail = [w for w in (self._rolling_switch, self._system_row, self._reboot_row) if w is not None]
         for w in pinned_tail:
             self._status_group.remove(w)
 
-        if total_items > 1:
+        if has_auth_stable and stable_channel is not None:
+            lbl = str(stable_channel.get("label") or "Actualización estable autorizada")
+            dt = str(stable_channel.get("date") or "")
+            notes = str(stable_channel.get("notes") or "")
+            sub = " · ".join(x for x in (dt, notes) if x) or "Autorizada en GitHub"
+            srow = Adw.ActionRow(title=lbl, subtitle=sub)
+            srow.add_prefix(Gtk.Image.new_from_icon_name("starred-symbolic"))
+            sbtn = Gtk.Button(label="Instalar", valign=Gtk.Align.CENTER)
+            sbtn.add_css_class("suggested-action")
+            sbtn.add_css_class("pill")
+            sbtn.set_sensitive(not self._busy)
+            s_steps = build_apply_authorized_stable_steps(stable_channel)
+            sbtn.connect("clicked", lambda *_, t=f"Instalando {lbl}", s=s_steps: self._start_job(t, s))
+            srow.add_suffix(sbtn)
+            self._status_group.add(srow)
+            self._available_rows.append(srow)
+            self._available_buttons.append(sbtn)
+
+        if total_items > 1 and not has_auth_stable:
             all_steps: list[UpdateStep] = []
             if flake_updates:
                 input_ids = [u["id"] for u in flake_updates]
@@ -1914,6 +2546,7 @@ class UpdatesModule(SettingsModule):
                     UpdateStep(
                         f"Actualizando {', '.join(input_ids)}",
                         ["nix", "flake", "update", *input_ids, "--flake", str(FLAKE_DIR)],
+                        needs_sudo=True,
                     )
                 )
                 all_steps.append(
@@ -1923,6 +2556,7 @@ class UpdatesModule(SettingsModule):
                         needs_sudo=True,
                     )
                 )
+                all_steps.append(build_prune_generations_step(MAX_GENERATIONS))
             if flatpak_updates:
                 all_steps.append(
                     UpdateStep(
@@ -1961,8 +2595,9 @@ class UpdatesModule(SettingsModule):
             btn.add_css_class("pill")
             btn.set_sensitive(not self._busy)
             steps = [
-                UpdateStep(f"Actualizando {input_id}", ["nix", "flake", "update", input_id, "--flake", str(FLAKE_DIR)]),
+                UpdateStep(f"Actualizando {input_id}", ["nix", "flake", "update", input_id, "--flake", str(FLAKE_DIR)], needs_sudo=True),
                 UpdateStep("Aplicando nueva generación de NixOS", ["nixos-rebuild", "switch", "--flake", FLAKE_TARGET], needs_sudo=True),
+                build_prune_generations_step(MAX_GENERATIONS),
             ]
             btn.connect("clicked", lambda *_, t=f"Actualizando {label}", s=steps: self._start_job(t, s))
             row.add_suffix(btn)
@@ -2007,6 +2642,8 @@ class UpdatesModule(SettingsModule):
             return
 
         kernel = str(data.get("kernel") or platform.release())
+        channel = str(data.get("channel") or get_update_channel())
+        generations: list[dict] = data.get("generations") or []
         active_gen = data.get("active_gen")
         total_gens = int(data.get("total_gens") or 0)
         reboot_needed = bool(data.get("reboot_needed", False))
@@ -2014,22 +2651,33 @@ class UpdatesModule(SettingsModule):
         inputs = data.get("inputs") or []
         lock_date = str(data.get("lock_date") or "")
         flake_updates: list[dict[str, str]] = data.get("flake_updates") or []
+        stable_channel: dict = data.get("stable_channel") or {}
+        self._stable_channel_info = stable_channel
         fp_updates: list[tuple[str, str]] = data.get("flatpak_updates") or []
 
         gen_txt = f"Generación #{active_gen}" if active_gen is not None else "NixOS Flake"
-        pending_count = len(flake_updates) + len(fp_updates)
+        has_auth_stable = bool(channel == "stable" and stable_channel.get("has_update"))
+        pending_count = (1 if has_auth_stable else 0) + len(flake_updates) + len(fp_updates)
 
         if reboot_needed:
             status_title = "Reinicio pendiente para aplicar kernel"
             status_sub = f"{gen_txt} · Kernel en uso: {kernel}"
             self._summary = f"Reinicio pendiente · {gen_txt}"
+        elif has_auth_stable:
+            status_title = "Actualización estable autorizada"
+            status_sub = f"{stable_channel.get('label') or 'Estable'} · {gen_txt}"
+            self._summary = f"Estable disponible · {gen_txt}"
         elif pending_count > 0:
             plural = "actualización disponible" if pending_count == 1 else "actualizaciones disponibles"
             status_title = f"{pending_count} {plural}"
-            status_sub = f"{gen_txt} · Último flake.lock: {lock_date or 'desconocido'}"
+            status_sub = f"{gen_txt} · Canal Rolling · flake.lock: {lock_date or 'desconocido'}"
             self._summary = f"{pending_count} {plural}"
+        elif channel == "stable":
+            status_title = "Sistema congelado (Estable)"
+            status_sub = f"Esperando autorización en GitHub · {gen_txt}"
+            self._summary = f"Estable · {gen_txt}"
         else:
-            status_title = "Sistema al día"
+            status_title = "Sistema al día (Rolling)"
             status_sub = f"{gen_txt} · Último flake.lock: {lock_date or 'desconocido'}"
             self._summary = f"Al día · {gen_txt}"
 
@@ -2040,8 +2688,13 @@ class UpdatesModule(SettingsModule):
         if self._reboot_row:
             self._reboot_row.set_visible(reboot_needed)
 
+        self._sync_channel_button_states()
+
         # Dynamically deploy or hide available updates right below _status_row
-        self._rebuild_available_rows(flake_updates, fp_updates)
+        self._rebuild_available_rows(flake_updates, fp_updates, stable_channel=stable_channel if channel == "stable" else None)
+
+        # Populate Generations section with Stable flag & direct rollback
+        self._rebuild_generations_rows(generations)
 
         if self._progress_row and not self._busy and self._progress_group and self._progress_group.get_visible():
             if self._progress_row.get_title().startswith("Completado:"):

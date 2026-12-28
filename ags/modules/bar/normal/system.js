@@ -35,10 +35,44 @@ const BarBatteryProgress = () => {
     })
 }
 
+let _overrideTz = null;
+let _clockUse24h = true;
+let _clockShowSeconds = false;
+
+// Cargar preferencia persistida de formato 12h/24h al arrancar AGS
+try {
+    const prefsPath = `${GLib.get_home_dir()}/.local/state/saturno/clock_prefs.json`;
+    const raw = Utils.readFile(prefsPath);
+    if (raw && raw.trim()) {
+        const prefs = JSON.parse(raw);
+        if (prefs.format === '12h') _clockUse24h = false;
+        if (typeof prefs.show_seconds === 'boolean') _clockShowSeconds = prefs.show_seconds;
+    }
+} catch (_e) {}
+
+const _nowLocal = () => {
+    if (_overrideTz)
+        return GLib.DateTime.new_now(_overrideTz);
+    return GLib.DateTime.new_now_local();
+};
+
+const _clockFmt = () => {
+    if (_clockUse24h)
+        return _clockShowSeconds ? '%H:%M:%S' : '%H:%M';
+    return _clockShowSeconds ? '%I:%M:%S %p' : '%I:%M %p';
+};
+
+const _formatHour = (now) => _clockUse24h ? now.format('%H') : now.format('%I');
+const _formatCompactDate = (now) => {
+    if (_clockUse24h)
+        return _clockShowSeconds ? now.format('%S') : now.format('%d/%m');
+    return _clockShowSeconds ? now.format('%S %p') : now.format('%p');
+};
+
 const time = Variable('', {
     poll: [
-        userOptions.time.interval,
-        () => GLib.DateTime.new_now_local().format(userOptions.time.format || '%H:%M'),
+        1000,
+        () => _nowLocal().format(_clockFmt()),
     ],
 });
 
@@ -46,7 +80,7 @@ const date = Variable('', {
     poll: [
         userOptions.time.dateInterval,
         () => {
-            const now = GLib.DateTime.new_now_local();
+            const now = _nowLocal();
             // Formato compacto para evitar que la barra quede gruesa/gorda
             return now.format('%a %d/%m');
         },
@@ -55,24 +89,49 @@ const date = Variable('', {
 
 const hourVar = Variable('', {
     poll: [
-        userOptions.time.interval,
-        () => GLib.DateTime.new_now_local().format('%H'),
+        1000,
+        () => _formatHour(_nowLocal()),
     ],
 })
 
 const minuteVar = Variable('', {
     poll: [
-        userOptions.time.interval,
-        () => GLib.DateTime.new_now_local().format('%M'),
+        1000,
+        () => _nowLocal().format('%M'),
     ],
 })
 
 const compactDateVar = Variable('', {
     poll: [
-        userOptions.time.dateInterval,
-        () => GLib.DateTime.new_now_local().format('%d/%m'),
+        1000,
+        () => _formatCompactDate(_nowLocal()),
     ],
 })
+
+const _refreshBarClockNow = () => {
+    const now = _nowLocal();
+    time.value = now.format(_clockFmt());
+    date.value = now.format('%a %d/%m');
+    hourVar.value = _formatHour(now);
+    minuteVar.value = now.format('%M');
+    compactDateVar.value = _formatCompactDate(now);
+};
+
+globalThis.setClockTimezone = (tzId) => {
+    try {
+        _overrideTz = tzId ? GLib.TimeZone.new_identifier(tzId) : null;
+    } catch (_e) {
+        _overrideTz = null;
+    }
+    _refreshBarClockNow();
+};
+
+globalThis.setClockFormat = (use24h, showSeconds) => {
+    _clockUse24h = !!use24h;
+    _clockShowSeconds = !!showSeconds;
+    userOptions.time.format = _clockFmt();
+    _refreshBarClockNow();
+};
 
 const BarClock = (orientation = null) => {
     const orient = orientation instanceof BarOrientation ? orientation : new BarOrientation(barState);

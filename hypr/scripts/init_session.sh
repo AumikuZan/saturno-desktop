@@ -102,6 +102,15 @@ if command -v hypridle >/dev/null 2>&1; then
     hypridle &
 fi
 
+# Restaurar Luz nocturna (gammastep) si estaba activa en Ajustes -> Pantalla
+if command -v gammastep >/dev/null 2>&1 && [ -f "$HOME/.local/state/saturno/display_prefs.json" ]; then
+    NL_TEMP=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(int(d.get("night_light_temp",4000)) if d.get("night_light_enabled") else "")' "$HOME/.local/state/saturno/display_prefs.json" 2>/dev/null || true)
+    if [ -n "$NL_TEMP" ]; then
+        pkill -x gammastep 2>/dev/null || true
+        gammastep -m wayland -P -O "$NL_TEMP" >/dev/null 2>&1 &
+    fi
+fi
+
 # En Turing Safe Mode se omiten mpvpaper y plugins C++ para evitar crashes
 if [ "${TURING_SAFE_MODE:-0}" = "1" ]; then
     (
