@@ -61,6 +61,8 @@ if [ "${TURING_IS_DESKTOP:-0}" = "1" ] && command -v powerprofilesctl >/dev/null
 fi
 
 # Levantar AGS, menú contextual de escritorio (Rust), widgets (Rust) y Panel Saturno (Control Center + Inicio + Notificaciones)
+# Usar GSK_RENDERER=ngl para evitar el hilo [vkps] Update de Vulkan a 144 Hz en NVIDIA + gtk4-layer-shell
+export GSK_RENDERER="${GSK_RENDERER:-ngl}"
 ags &
 if [ -x "$HOME/.local/bin/turing-desktop-menu" ]; then
     mkdir -p "$TURING_CACHE"
