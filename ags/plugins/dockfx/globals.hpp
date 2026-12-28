@@ -15,6 +15,7 @@ inline HANDLE PHANDLE = nullptr;
 
 class CDockFxRenderer;
 class IDockAnimation;
+struct wl_event_source;
 
 enum EDockEdge : int {
     EDGE_BOTTOM = 0,
@@ -122,6 +123,8 @@ struct SGlobalState {
     SP<HOOK_CALLBACK_FN> cbRender;
     SP<HOOK_CALLBACK_FN> cbMouseMove;
     SP<HOOK_CALLBACK_FN> cbMouseButton;
+    SP<HOOK_CALLBACK_FN> cbConfigReloaded;
+    wl_event_source*     pAnimTimer = nullptr;
     SP<SHyprCtlCommand>  pCtlCmd;
 
     // Diagnostics

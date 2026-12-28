@@ -473,6 +473,21 @@ class ControlCenterWindow(DropdownMenu):
     def close_dropdown(self) -> None:
         self.close_panel()
 
+    def get_host_bar_pos(self) -> str:
+        data = read_positions()
+        for target_mod in ("indicators", "system"):
+            for bid, entry in data.items():
+                if not isinstance(entry, dict):
+                    continue
+                for m in entry.get("modules") or []:
+                    mid = m.get("id") if isinstance(m, dict) else str(m)
+                    if mid == target_mod:
+                        pos = entry.get("pos", "top")
+                        if pos in ("top", "bottom", "left", "right"):
+                            return pos
+        pos = data.get("bar", {}).get("pos", "top")
+        return pos if pos in ("top", "bottom", "left", "right") else "top"
+
     def get_dropdown_size(self, pos: str, mon: Gdk.Monitor | None = None) -> tuple[int, int]:
         return (436, self._compute_fixed_height(mon=mon))
 
@@ -632,7 +647,7 @@ class ControlCenterWindow(DropdownMenu):
             self._start_menu.on_positions_changed()
         if self._desktop_widgets is not None:
             self._desktop_widgets.on_positions_changed()
-        if self._is_parked and not self._is_open:
+        if (not self._unmap_when_closed) and self._is_parked and not self._is_open:
             self._clear_anim_timers()
             if self.get_opacity() > 0.0:
                 self.set_opacity(0.0)
@@ -1169,17 +1184,17 @@ class ControlCenterWindow(DropdownMenu):
                 self._layer_shell.set_monitor(self, mon)
                 self._last_applied_mon = mon
 
+        self._is_open = True
+        self._last_open_ts = time.monotonic()
+
         prev_orient = self._last_applied_orient
-        self.sync_orientation(mon=mon)
+        self.sync_orientation(mon=mon, force=self._needs_orient_sync)
         orient_changed = self._last_applied_orient != prev_orient
         self._refresh_clock()
 
         if tab:
             self.select_tab(tab)
         self.refresh_overview(force=False)
-
-        self._is_open = True
-        self._last_open_ts = time.monotonic()
 
         if self._layer_shell is not None:
             if not self._backdrop_wins:

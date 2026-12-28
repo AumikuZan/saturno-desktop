@@ -60,7 +60,13 @@ if [ "${TURING_IS_DESKTOP:-0}" = "1" ] && command -v powerprofilesctl >/dev/null
     fi
 fi
 
-# Levantar AGS, menú contextual de escritorio (Rust), widgets (Rust) y Panel Saturno (Control Center + Inicio + Notificaciones)
+# Levantar nodo único de color (Rust), AGS, menú contextual de escritorio (Rust), widgets (Rust) y Panel Saturno
+if [ -x "$HOME/.local/bin/turing-colorgen" ]; then
+    mkdir -p "$TURING_CACHE"
+    pkill -x turing-colorgen 2>/dev/null || true
+    rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/turing-colorgen.sock" 2>/dev/null || true
+    "$HOME/.local/bin/turing-colorgen" daemon >"$TURING_CACHE/turing-colorgen.log" 2>&1 &
+fi
 ags &
 if [ -x "$HOME/.local/bin/turing-desktop-menu" ]; then
     mkdir -p "$TURING_CACHE"

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import socket
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -182,6 +185,12 @@ class ThemeManager:
         self._windows: list[Gtk.Window] = []
         self._callbacks: list[Callable[[ThemeManager], None]] = []
         self._debouncer = Debouncer(150)
+        self._hub_sock: socket.socket | None = None
+        self._hub_watch_id: int | None = None
+        self._hub_buf: str = ""
+        self._hub_last_gen: int = -1
+        self._hub_last_push_ts: float = 0.0
+        self._hub_reconnect_id: int | None = None
 
     @property
     def is_dark(self) -> bool:
@@ -198,9 +207,10 @@ class ThemeManager:
         transparent = str(self.tokens.get("transparent", "false")).lower() == "true"
         return transparent or bool(self.glass.get("enabled", False))
 
-    def reload_state(self) -> None:
+    def reload_state(self, reload_scss: bool = True) -> None:
         """Read current Material You SCSS, Liquid Glass JSON, Visual Style JSON, and active ThemePack."""
-        self.tokens = parse_material_scss()
+        if reload_scss:
+            self.tokens = parse_material_scss()
         self.glass = parse_liquidglass_state()
         self.visual_state = parse_visual_style_state()
         st = str(self.visual_state.get("style", "default")).lower()
@@ -2403,9 +2413,9 @@ window.desktop-widgets-window .dw-store-badge {{
 }}
 """
 
-    def apply(self) -> None:
-        """Reload tokens from disk, build GTK4 CSS, and apply to display & StyleManager."""
-        self.reload_state()
+    def apply(self, reload_scss: bool = True) -> None:
+        """Reload tokens (from disk or pushed hub payload), build GTK4 CSS, and apply immediately."""
+        self.reload_state(reload_scss=reload_scss)
 
         style_mgr = Adw.StyleManager.get_default()
         if self.is_dark:
@@ -2489,8 +2499,101 @@ window.desktop-widgets-window .dw-store-badge {{
         self._applied_mode_classes = {next_mode_class} if next_mode_class else set()
         self._windows = alive
 
+    def _connect_color_hub(self) -> bool:
+        self._hub_reconnect_id = None
+        if self._hub_sock is not None:
+            return False
+        runtime = os.environ.get("XDG_RUNTIME_DIR", f"/tmp/runtime-{os.getuid()}")
+        sock_path = Path(runtime) / "turing-colorgen.sock"
+        if not sock_path.exists():
+            return False
+        try:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.settimeout(0.2)
+            sock.connect(str(sock_path))
+            sock.sendall(b'{"cmd":"subscribe"}\n')
+            sock.setblocking(False)
+            self._hub_sock = sock
+            self._hub_buf = ""
+            self._hub_watch_id = GLib.io_add_watch(
+                sock.fileno(),
+                GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR,
+                self._on_hub_event,
+            )
+        except OSError:
+            self._disconnect_color_hub(schedule_reconnect=True)
+        return False
+
+    def _disconnect_color_hub(self, schedule_reconnect: bool = False) -> None:
+        if self._hub_watch_id is not None:
+            try:
+                GLib.source_remove(self._hub_watch_id)
+            except Exception:
+                pass
+            self._hub_watch_id = None
+        if self._hub_sock is not None:
+            try:
+                self._hub_sock.close()
+            except OSError:
+                pass
+            self._hub_sock = None
+        self._hub_buf = ""
+        if schedule_reconnect and self._hub_reconnect_id is None and self._monitors:
+            self._hub_reconnect_id = GLib.timeout_add(3000, self._connect_color_hub)
+
+    def _on_hub_event(self, _fd: int, cond: GLib.IOCondition) -> bool:
+        if cond & (GLib.IOCondition.HUP | GLib.IOCondition.ERR):
+            self._hub_watch_id = None
+            self._disconnect_color_hub(schedule_reconnect=True)
+            return False
+        if self._hub_sock is None:
+            return False
+        try:
+            chunk = self._hub_sock.recv(65536)
+        except BlockingIOError:
+            return True
+        except OSError:
+            self._hub_watch_id = None
+            self._disconnect_color_hub(schedule_reconnect=True)
+            return False
+        if not chunk:
+            self._hub_watch_id = None
+            self._disconnect_color_hub(schedule_reconnect=True)
+            return False
+
+        self._hub_buf += chunk.decode("utf-8", errors="ignore")
+        latest_payload: dict | None = None
+        while "\n" in self._hub_buf:
+            line, self._hub_buf = self._hub_buf.split("\n", 1)
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except Exception:
+                continue
+            if isinstance(msg, dict) and msg.get("event") == "palette_changed":
+                latest_payload = msg
+
+        if latest_payload is not None:
+            gen_id = int(latest_payload.get("gen", -1))
+            pushed_tokens = latest_payload.get("tokens")
+            if isinstance(pushed_tokens, dict) and pushed_tokens:
+                # Ignore redundant initial replay if gen==0 and we already loaded on startup
+                if self._hub_last_gen == -1 and gen_id == 0:
+                    self._hub_last_gen = 0
+                elif gen_id != self._hub_last_gen:
+                    self._hub_last_gen = gen_id
+                    self._hub_last_push_ts = time.monotonic()
+                    merged = dict(FALLBACK_TOKENS)
+                    for k, v in pushed_tokens.items():
+                        merged[str(k).lstrip("$")] = str(v)
+                    self.tokens = merged
+                    self.apply(reload_scss=False)
+        return True
+
     def start_watching(self) -> None:
-        """Watch AGS theme, Liquid Glass & Visual Style files with Gio.FileMonitor for live updates."""
+        """Subscribe to single turing-colorgen hub (0ms push) + Gio.FileMonitor fallback."""
         if self._monitors:
             return
         for target in (MATERIAL_SCSS_PATH, LIQUIDGLASS_JSON_PATH, COLORMODE_TXT_PATH, VISUAL_STYLE_JSON_PATH):
@@ -2501,8 +2604,16 @@ window.desktop-widgets-window .dw-store-badge {{
                 self._monitors.append(monitor)
             except Exception:
                 pass
+        self._connect_color_hub()
 
     def stop_watching(self) -> None:
+        if self._hub_reconnect_id is not None:
+            try:
+                GLib.source_remove(self._hub_reconnect_id)
+            except Exception:
+                pass
+            self._hub_reconnect_id = None
+        self._disconnect_color_hub(schedule_reconnect=False)
         for m in self._monitors:
             try:
                 m.cancel()
@@ -2510,5 +2621,12 @@ window.desktop-widgets-window .dw-store-badge {{
                 pass
         self._monitors.clear()
 
-    def _on_file_changed(self, *_args: Any) -> None:
+    def _on_file_changed(self, _monitor: Any = None, gfile: Any = None, *_args: Any) -> None:
+        # Avoid double-applying right after an instant socket push from turing-colorgen hub
+        if gfile is not None and (time.monotonic() - self._hub_last_push_ts) < 0.35:
+            try:
+                if gfile.get_path() == str(MATERIAL_SCSS_PATH):
+                    return
+            except Exception:
+                pass
         self._debouncer.call(self.apply)

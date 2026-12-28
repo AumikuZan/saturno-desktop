@@ -669,33 +669,51 @@ class DropdownMenu(Adw.ApplicationWindow):
                 self.queue_draw()
         return False
 
+    def _sync_hypr_slide_rule(self, pos: str, force: bool = False) -> None:
+        if pos not in ("top", "bottom", "left", "right"):
+            return
+        if not force and pos == self._last_anim_pos:
+            return
+        self._last_anim_pos = pos
+        # Synchronous Unix socket IPC (~0.2ms) so Hyprland has the exact slide edge
+        # BEFORE set_visible(True) maps the layer surface.
+        if not _hypr_ipc_cmd(f"keyword layerrule animation slide {pos}, {self._namespace}.*"):
+            ns = self._namespace
+            run_bg_async(lambda p=pos, n=ns: hyprctl_keyword("layerrule", f"animation slide {p}, {n}.*"))
+
     def _apply_parked_geometry(self, parked: bool, hide_immediately: bool = False) -> None:
         L = self._layer_shell
         if L is None:
             return
+        use_unmap = self._unmap_when_closed or self._align_mode == "fullscreen"
         if parked:
+            if self._close_timer_id is not None:
+                try:
+                    GLib.source_remove(self._close_timer_id)
+                except Exception:
+                    pass
+                self._close_timer_id = None
             self._is_parked = True
             L.set_keyboard_mode(self, L.KeyboardMode.NONE)
             L.set_exclusive_zone(self, 0)
-            self._apply_margins(True)
             set_surface_input_passthrough(self, True)
-            if hide_immediately:
-                self.set_opacity(0.0)
+            if use_unmap:
+                # Keep open margins & opacity=1.0 so Hyprland plays its native
+                # smooth `animation slide <edge>` on unmap without mid-flight jumps.
+                self.set_opacity(1.0)
                 if self._dropdown_content_widget is not None:
-                    self._dropdown_content_widget.set_opacity(0.0)
-                if self._unmap_when_closed or self._align_mode == "fullscreen":
+                    self._dropdown_content_widget.set_opacity(1.0)
+                if self.get_visible():
                     self.set_visible(False)
-                else:
-                    self.queue_draw()
             else:
-                if self._close_timer_id is not None:
-                    try:
-                        GLib.source_remove(self._close_timer_id)
-                    except Exception:
-                        pass
-                    self._close_timer_id = None
-                delay = 20 if (self._unmap_when_closed or self._align_mode == "fullscreen") else 50
-                self._close_timer_id = GLib.timeout_add(delay, self._hide_parked_surface)
+                self._apply_margins(True)
+                if hide_immediately:
+                    self.set_opacity(0.0)
+                    if self._dropdown_content_widget is not None:
+                        self._dropdown_content_widget.set_opacity(0.0)
+                    self.queue_draw()
+                else:
+                    self._close_timer_id = GLib.timeout_add(50, self._hide_parked_surface)
         else:
             if self._close_timer_id is not None:
                 try:
@@ -715,8 +733,9 @@ class DropdownMenu(Adw.ApplicationWindow):
 
     def sync_dropdown_orientation(self, mon: Gdk.Monitor | None = None, force: bool = False) -> tuple[int, int]:
         """Apply anchors, dimensions, margins, and Hyprland slide rule from DROPDOWN_POSITION_MAP."""
-        # Never mutate Wayland anchors/size/margins while closed/parked (prevents menus sliding onto screen!)
-        if self._is_parked and not self._is_open and self._last_applied_orient is not None:
+        use_unmap = self._unmap_when_closed or self._align_mode == "fullscreen"
+        # For mapped offscreen parking only, defer geometry mutations while closed so it doesn't slide onto screen.
+        if (not use_unmap) and self._is_parked and not self._is_open and self._last_applied_orient is not None:
             self._needs_orient_sync = True
             return (self._last_applied_orient[2], self._last_applied_orient[3])
 
@@ -729,6 +748,7 @@ class DropdownMenu(Adw.ApplicationWindow):
         fixed_w, fixed_h = self.get_dropdown_size(pos, mon=mon)
         orient_key = (self._align_mode, pos, fixed_w, fixed_h)
         if not force and self._last_applied_orient == orient_key:
+            self._sync_hypr_slide_rule(pos, force=False)
             return (fixed_w, fixed_h)
         self._last_applied_orient = orient_key
 
@@ -740,15 +760,12 @@ class DropdownMenu(Adw.ApplicationWindow):
         if L is None:
             return (fixed_w, fixed_h)
 
-        if pos != self._last_anim_pos:
-            self._last_anim_pos = pos
-            ns = self._namespace
-            run_bg_async(lambda p=pos, n=ns: hyprctl_keyword("layerrule", f"animation slide {p}, {n}.*"))
+        self._sync_hypr_slide_rule(pos, force=force)
 
         spec = DROPDOWN_POSITION_MAP[self._align_mode][pos]
         anchors = spec["anchors"]
-        is_parked_now = self._is_parked and not self._is_open
-        L.set_exclusive_zone(self, -1 if (self._align_mode == "fullscreen" and not is_parked_now) else 0)
+        is_parked_now = (not use_unmap) and self._is_parked and not self._is_open
+        L.set_exclusive_zone(self, -1 if (self._align_mode == "fullscreen" and not (self._is_parked and not self._is_open)) else 0)
         L.set_anchor(self, L.Edge.TOP, anchors["top"])
         L.set_anchor(self, L.Edge.BOTTOM, anchors["bottom"])
         L.set_anchor(self, L.Edge.LEFT, anchors["left"])

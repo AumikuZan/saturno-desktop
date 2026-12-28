@@ -27,6 +27,7 @@
 #include <string_view>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <wayland-server-core.h>
 
 namespace {
 
@@ -492,6 +493,140 @@ void resolveIconBox(PHLWINDOW pWin, PHLMONITOR pMon, EDockAnimKind kind, CBox& o
     };
 }
 
+void armAnimTimer(int delayMs) {
+    if (!g_pGlobalState || !g_pGlobalState->pAnimTimer)
+        return;
+    wl_event_source_timer_update(g_pGlobalState->pAnimTimer, delayMs);
+}
+
+void scheduleAnimFrame(PHLMONITOR pMon) {
+    if (!pMon)
+        return;
+    // In Hyprland 0.52.2, RENDER_POST fires AFTER `m_renderingActive = false` and BEFORE
+    // `commitPendingAndDoExplicitSync()`. Setting `m_pendingFrame = true` ensures Hyprland's
+    // post-commit check (`if (*PVFR == 0 || pMonitor->m_pendingFrame)`) always schedules the
+    // next vblank frame even when `misc:vfr = 1` and the desktop is otherwise 0 FPS idle.
+    pMon->m_pendingFrame = true;
+    if (g_pHyprRenderer)
+        g_pHyprRenderer->damageMonitor(pMon);
+    if (g_pGlobalState && (!g_pGlobalState->activeAnims.empty() || !g_pGlobalState->pendingInAnims.empty()))
+        armAnimTimer(10);
+}
+
+int onAnimTimerTick(void*) {
+    if (!g_pGlobalState || !g_pHyprRenderer || !g_pCompositor)
+        return 0;
+
+    if (g_pGlobalState->activeAnims.empty() && g_pGlobalState->pendingInAnims.empty()) {
+        armAnimTimer(0);
+        return 0;
+    }
+
+    const auto             now      = Time::steadyNow();
+    bool                   eglReady = false;
+    std::vector<MONITORID> monsToKick;
+
+    auto queueMon = [&](MONITORID mId) {
+        if (std::find(monsToKick.begin(), monsToKick.end(), mId) == monsToKick.end())
+            monsToKick.push_back(mId);
+    };
+
+    // Watchdog: expire any stalled animation that missed RENDER_POST (e.g. DPMS/reload)
+    for (auto it = g_pGlobalState->activeAnims.begin(); it != g_pGlobalState->activeAnims.end();) {
+        const float elapsed = std::chrono::duration<float>(now - it->startTime).count();
+        queueMon(it->monId);
+        if (it->finished || elapsed >= it->durationSec + 0.15f) {
+            if (!eglReady) {
+                g_pHyprRenderer->makeEGLCurrent();
+                eglReady = true;
+            }
+            if (!it->isOut) {
+                if (const auto pWin = it->pWindow.lock(); pWin && pWin->m_isMapped && !pWin->m_fadingOut && !pWin->isHidden()) {
+                    if (pWin->m_alpha)
+                        pWin->m_alpha->setValueAndWarp(1.0f);
+                }
+            }
+            if (g_pGlobalState->renderer)
+                g_pGlobalState->renderer->destroyAnimGL(*it);
+            it = g_pGlobalState->activeAnims.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    for (auto it = g_pGlobalState->pendingInAnims.begin(); it != g_pGlobalState->pendingInAnims.end();) {
+        const double age = std::chrono::duration<double>(now - it->queuedAt).count();
+        queueMon(it->monId);
+        if (age > 1.0) {
+            it = g_pGlobalState->pendingInAnims.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    for (MONITORID mId : monsToKick) {
+        if (const auto m = g_pCompositor->getMonitorFromID(mId)) {
+            m->m_pendingFrame = true;
+            g_pHyprRenderer->damageMonitor(m);
+            g_pCompositor->scheduleFrameForMonitor(m);
+        }
+    }
+
+    if (!g_pGlobalState->activeAnims.empty() || !g_pGlobalState->pendingInAnims.empty()) {
+        armAnimTimer(10);
+    } else {
+        armAnimTimer(0);
+    }
+    return 0;
+}
+
+void onConfigReloaded() {
+    if (!g_pGlobalState)
+        return;
+
+    // Refresh config pointers safely across live `hyprctl reload`
+    g_pGlobalState->cfgEnabled        = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:enabled");
+    g_pGlobalState->cfgStyle          = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:style");
+    g_pGlobalState->cfgOpenStyle      = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:open_style");
+    g_pGlobalState->cfgDurationMs     = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:duration_ms");
+    g_pGlobalState->cfgOpenDurationMs = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:open_duration_ms");
+    g_pGlobalState->cfgOpenAnim       = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:open_anim");
+    g_pGlobalState->cfgMinimizeAnim   = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:minimize_anim");
+    g_pGlobalState->cfgRestoreAnim    = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:restore_anim");
+    g_pGlobalState->cfgStashAnim      = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:stash_anim");
+    g_pGlobalState->cfgSheen          = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:sheen");
+    g_pGlobalState->cfgCurveStrength  = HyprlandAPI::getConfigValue(PHANDLE, "plugin:dockfx:curve_strength");
+    g_pGlobalState->cfgGlobalAnims    = HyprlandAPI::getConfigValue(PHANDLE, "animations:enabled");
+
+    // Flush any mid-flight animations so live reload never leaves frozen/invisible windows
+    if (!g_pGlobalState->activeAnims.empty() || !g_pGlobalState->pendingInAnims.empty()) {
+        if (g_pHyprRenderer)
+            g_pHyprRenderer->makeEGLCurrent();
+        for (auto& anim : g_pGlobalState->activeAnims) {
+            if (!anim.isOut) {
+                if (const auto pWin = anim.pWindow.lock(); pWin && pWin->m_isMapped && !pWin->m_fadingOut && !pWin->isHidden()) {
+                    if (pWin->m_alpha)
+                        pWin->m_alpha->setValueAndWarp(1.0f);
+                }
+            }
+            if (g_pGlobalState->renderer)
+                g_pGlobalState->renderer->destroyAnimGL(anim);
+        }
+        g_pGlobalState->activeAnims.clear();
+        g_pGlobalState->pendingInAnims.clear();
+        armAnimTimer(0);
+    }
+
+    if (g_pHyprRenderer && g_pCompositor) {
+        for (const auto& mon : g_pCompositor->m_monitors) {
+            if (mon) {
+                mon->m_pendingFrame = true;
+                g_pHyprRenderer->damageMonitor(mon);
+            }
+        }
+    }
+}
+
 void removeWindowState(PHLWINDOW pWin) {
     if (!g_pGlobalState || !pWin)
         return;
@@ -583,8 +718,7 @@ void hkMoveToWorkspace(CWindow* self, PHLWORKSPACE targetWs) {
                         g_pGlobalState->statMinimize++;
 
                     origFn(self, targetWs);
-                    if (g_pHyprRenderer)
-                        g_pHyprRenderer->damageMonitor(pMon);
+                    scheduleAnimFrame(pMon);
                     return;
                 }
             }
@@ -634,8 +768,7 @@ void hkMoveToWorkspace(CWindow* self, PHLWORKSPACE targetWs) {
                 pending.failedCaptures = 0;
                 g_pGlobalState->pendingInAnims.push_back(std::move(pending));
 
-                if (g_pHyprRenderer)
-                    g_pHyprRenderer->damageMonitor(pMon);
+                scheduleAnimFrame(pMon);
             }
         }
         return;
@@ -714,8 +847,7 @@ void onOpenWindow(const std::any& data) {
     pending.failedCaptures = 0;
     g_pGlobalState->pendingInAnims.push_back(std::move(pending));
 
-    if (g_pHyprRenderer)
-        g_pHyprRenderer->damageMonitor(pMon);
+    scheduleAnimFrame(pMon);
 }
 
 void onCloseWindow(const std::any& data) {
@@ -926,6 +1058,7 @@ void processPreRender(PHLMONITOR pMon) {
                 // Client did not commit a matching buffer in time; skip animation instead of
                 // capturing a stale/mismatched window texture (cropped or skewed on maximized windows).
                 it = g_pGlobalState->pendingInAnims.erase(it);
+                scheduleAnimFrame(pMon);
                 continue;
             }
         }
@@ -1093,6 +1226,7 @@ void onRender(const std::any& data) {
             maxX = std::min(pMon->m_size.x, maxX + pad);
             maxY = std::min(pMon->m_size.y, maxY + pad);
             CBox unionBox{minX, minY, std::max(16.0, maxX - minX), std::max(16.0, maxY - minY)};
+            pMon->m_pendingFrame = true;
             g_pHyprRenderer->m_renderPass.add(makeUnique<CDockFxPassElement>(pMon, unionBox));
         }
     } else if (stage == RENDER_POST) {
@@ -1146,11 +1280,14 @@ void onRender(const std::any& data) {
 
         for (MONITORID mId : monsToDamage) {
             if (pMon && pMon->m_id == mId) {
-                g_pHyprRenderer->damageMonitor(pMon);
+                scheduleAnimFrame(pMon);
             } else if (g_pCompositor) {
                 if (const auto m = g_pCompositor->getMonitorFromID(mId))
-                    g_pHyprRenderer->damageMonitor(m);
+                    scheduleAnimFrame(m);
             }
+        }
+        if (g_pGlobalState->activeAnims.empty() && g_pGlobalState->pendingInAnims.empty()) {
+            armAnimTimer(0);
         }
     }
 }
@@ -1480,6 +1617,13 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             } catch (...) {}
         });
 
+    g_pGlobalState->cbConfigReloaded = HyprlandAPI::registerCallbackDynamic(PHANDLE, "configReloaded",
+        [](void*, SCallbackInfo&, std::any) { onConfigReloaded(); });
+
+    if (g_pCompositor && g_pCompositor->m_wlEventLoop) {
+        g_pGlobalState->pAnimTimer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, onAnimTimerTick, nullptr);
+    }
+
     g_pGlobalState->pCtlCmd = HyprlandAPI::registerHyprCtlCommand(PHANDLE, SHyprCtlCommand{
         .name  = "dockfx",
         .exact = false,
@@ -1505,6 +1649,11 @@ APICALL EXPORT void PLUGIN_EXIT() {
         g_pGlobalState->cbRender.reset();
         g_pGlobalState->cbMouseMove.reset();
         g_pGlobalState->cbMouseButton.reset();
+        g_pGlobalState->cbConfigReloaded.reset();
+        if (g_pGlobalState->pAnimTimer) {
+            wl_event_source_remove(g_pGlobalState->pAnimTimer);
+            g_pGlobalState->pAnimTimer = nullptr;
+        }
 
         if (g_pGlobalState->pRenderWindowHook) {
             HyprlandAPI::removeFunctionHook(PHANDLE, g_pGlobalState->pRenderWindowHook);

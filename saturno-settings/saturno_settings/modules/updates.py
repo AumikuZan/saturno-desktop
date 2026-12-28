@@ -147,7 +147,7 @@ SATURNO_COMPONENTS: list[tuple[str, str, str, str]] = [
     ("ags", "Barras y Dock", "AGS v1 (conserva positions.json)", "view-grid-symbolic"),
     ("assets", "Fuentes e iconos", "Material Symbols + iconos de inicio", "font-x-generic-symbolic"),
     ("widgets", "Widgets de escritorio", "turing-widgets + menú contextual", "view-app-grid-symbolic"),
-    ("wallpapers", "Motor de fondos", "mpvpaper-daemon + saturno-wall-gpu", "preferences-desktop-wallpaper-symbolic"),
+    ("wallpapers", "Motor de fondos y color", "mpvpaper-daemon + saturno-wall-gpu + turing-colorgen", "preferences-desktop-wallpaper-symbolic"),
     ("plugins", "Plugins Hyprland 0.52.2", "hyprbars, Liquid Glass y DockFX", "application-x-addon-symbolic"),
 ]
 
@@ -288,7 +288,7 @@ def _backup_component(comp_id: str) -> Path | None:
                 os.chmod(snap / bname, (snap / bname).stat().st_mode | 0o200)
                 created = True
     elif comp_id == "wallpapers":
-        for bname in ("mpvpaper-daemon", "mpvpaper-ctl", "saturno-wall-gpu"):
+        for bname in ("mpvpaper-daemon", "mpvpaper-ctl", "saturno-wall-gpu", "turing-colorgen"):
             p = local_bin / bname
             if p.is_file():
                 snap.mkdir(parents=True, exist_ok=True)
@@ -478,7 +478,7 @@ def apply_saturno_component_update(comp_id: str, info: dict[str, str]) -> tuple[
                     _write_saturno_component_version("widgets", remote_ver)
 
                 if "wallpapers" in targets:
-                    for bname in ("mpvpaper-daemon", "mpvpaper-ctl", "saturno-wall-gpu"):
+                    for bname in ("mpvpaper-daemon", "mpvpaper-ctl", "saturno-wall-gpu", "turing-colorgen"):
                         f = bin_stage / bname
                         if f.is_file():
                             _atomic_install_file(f, local_bin / bname, executable=True)

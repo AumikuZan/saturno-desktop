@@ -18,6 +18,17 @@ if [ $# -eq 0 ]; then
     exit 1
 fi
 
+# Fast-path: use native Rust turing-colorgen when available (and backend is material)
+if command -v turing-colorgen >/dev/null 2>&1; then
+    _backend="material"
+    if [ -f "$STATE_DIR/user/colorbackend.txt" ]; then
+        _backend=$(cat "$STATE_DIR/user/colorbackend.txt")
+    fi
+    if [[ "$1" = "#"* ]] || [ "$_backend" != "pywal" ]; then
+        exec turing-colorgen "$@"
+    fi
+fi
+
 # Serialize concurrent colorgen/applycolor invocations to prevent races
 LOCK_FILE="$XDG_RUNTIME_DIR/turing-color-${UID:-$(id -u)}.lock"
 if command -v flock >/dev/null 2>&1; then

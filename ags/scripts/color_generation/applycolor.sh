@@ -12,6 +12,12 @@ STATE_DIR="$XDG_STATE_HOME/ags"
 
 term_alpha=100 # Set this to < 100 make all your terminals transparent
 mkdir -p "$CACHE_DIR/user/generated"
+
+# Fast-path: use native Rust turing-colorgen when available
+if command -v turing-colorgen >/dev/null 2>&1; then
+    exec turing-colorgen --apply-only
+fi
+
 cd "$CONFIG_DIR" || exit 1
 
 # Acquire shared lock unless caller (colorgen.sh) already holds it
