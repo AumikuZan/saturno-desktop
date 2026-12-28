@@ -1,26 +1,23 @@
 # Saturno Desktop
 
-Entorno de escritorio modular diseñado para **Turing Linux** sobre **Hyprland**.
+Entorno de escritorio modular para **Turing Linux** sobre **Hyprland**.
 
 ## Compatibilidad
 
-> **Requisito estricto:** Saturno Desktop está desarrollado y validado **exclusivamente para Hyprland `0.52.2`**.
-> Versiones posteriores o anteriores de Hyprland introducen cambios en la sintaxis de reglas de capas (`layerrule`), IPC y ABI de plugins C++ (`hyprbars`, `liquidglass`, `dockfx`) que no están soportados.
+**Exclusivo para Hyprland `0.52.2`.**
+Otras versiones modifican la ABI de plugins C++, el protocolo IPC y la sintaxis de reglas de capas (`layerrule`), por lo que no están soportadas.
 
-## Arquitectura y funcionamiento
+## Estructura
 
-Saturno separa la interfaz de usuario del sistema base para permitir actualizaciones rápidas sin recompilar el sistema operativo:
+| Ruta / Artefacto | Función |
+| --- | --- |
+| `saturno-settings/` | Configuración del sistema, panel lateral, menú de inicio y gestor de actualizaciones (Python 3, GTK4, Libadwaita). |
+| `ags/` | Barras de estado, dock y estilos dinámicos (AGS v1). |
+| `fonts/` · `icons/` | Fuente `Material Symbols Rounded` e iconos simbólicos del entorno. |
+| `hypr/` | Configuración base y scripts de sesión para Hyprland `0.52.2`. |
+| `saturno-bin-x86_64.tar.gz` *(Release)* | Binarios precompilados (`turing-widgets`, `turing-desktop-menu`, `mpvpaper-daemon`, `saturno-wall-gpu`) y plugins (`libhyprbars.so`, `libliquidglass.so`, `libdockfx.so`). |
 
-- **`saturno-settings` (Python 3 + GTK4 / Libadwaita):** aplicación de ajustes, centro de control, menú de inicio, editor de barras y gestor de actualizaciones. En Turing Linux se ejecuta desde `~/.local/share/saturno-desktop/saturno-settings` con prioridad sobre el paquete base del sistema.
-- **`ags/` (AGS v1):** barras de estado, dock de aplicaciones, indicadores y estilos dinámicos sincronizados con la paleta Material You.
-- **Componentes nativos y plugins precompilados (`dist/saturno-bin-x86_64.tar.gz`):**
-  - `turing-widgets`: motor de widgets de escritorio por ventana `Layer::Bottom` con detección automática de todas las barras activas en `positions.json`.
-  - `turing-desktop-menu`: menú contextual nativo del escritorio.
-  - `mpvpaper-daemon` / `mpvpaper-ctl` / `saturno-wall-gpu`: gestor de fondos estáticos y animados con extracción de paleta de colores.
-  - `plugins/libhyprbars.so`, `plugins/libliquidglass.so`, `plugins/libdockfx.so`: plugins C++ compilados exclusivamente para Hyprland `0.52.2` (barra de títulos, efecto Liquid Glass y animaciones DockFX).
-- **`hypr/`:** configuración base y scripts de inicio de sesión para Hyprland `0.52.2`.
-
-## Instalación manual
+## Instalación
 
 ```bash
 git clone https://github.com/AumikuZan/saturno-desktop.git
@@ -28,14 +25,14 @@ cd saturno-desktop
 ./install.sh
 ```
 
-El script `install.sh` conserva tu configuración de barras existente (`~/.config/ags/positions.json`) y recarga los procesos de interfaz en caliente.
+`install.sh` conserva `~/.config/ags/positions.json`, instala fuentes e iconos de usuario y recarga barras, widgets y daemon de fondos. Los plugins C++ de Hyprland se aplican al reiniciar la sesión.
 
-## Actualizaciones y repositorios personalizados
+## Actualizaciones y repositorios propios
 
-En **Ajustes → Actualizaciones → Saturno**, el sistema permite:
-- Actualizar o revertir (**Rollback**) cada componente por separado (`saturno-settings`, `ags`, `fonts`/`icons`, `widgets`, `wallpapers` y `plugins`).
-- Cambiar el **Repositorio de Saturno** a tu propio *fork* en GitHub (`usuario/tu-saturno`) manteniendo exactamente esta estructura (`VERSION`, `saturno-settings/`, `ags/`, `fonts/`, `icons/` y opcionalmente `saturno-bin-x86_64.tar.gz` en Releases).
+Desde **Ajustes → Actualizaciones → Saturno** cada componente (`Ajustes`, `Barras`, `Fuentes e iconos`, `Widgets`, `Motor de fondos` y `Plugins`) puede actualizarse o revertirse (*Rollback*) de forma independiente manteniendo hasta 5 respaldos locales.
+
+Cualquier usuario puede apuntar Saturno a su propio repositorio de GitHub desde **Repositorio de Saturno → Cambiar**, conservando la estructura indicada en la tabla superior y un archivo `VERSION` en la raíz.
 
 ## Licencia
 
-Distribuido bajo **PolyForm Noncommercial License 1.0.0** (uso gratuito exclusivamente para fines no comerciales). Consulta el archivo [`LICENSE`](LICENSE) para los términos completos.
+**PolyForm Noncommercial License 1.0.0** — uso gratuito únicamente para fines no comerciales. Ver [`LICENSE`](LICENSE).
