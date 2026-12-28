@@ -63,11 +63,4 @@ fi
 
 chmod -R u+w "$SATURNO_DIR" "$AGS_DIR" 2>/dev/null || true
 
-pkill -x turing-widgets 2>/dev/null || true
-[ -x "$BIN_DIR/turing-widgets" ] && nohup "$BIN_DIR/turing-widgets" >/dev/null 2>&1 &
-pkill -x mpvpaper-daemon 2>/dev/null || true
-[ -x "$BIN_DIR/mpvpaper-daemon" ] && nohup "$BIN_DIR/mpvpaper-daemon" daemon >/dev/null 2>&1 &
-pkill -x ags 2>/dev/null || true
-command -v ags >/dev/null 2>&1 && nohup ags >/dev/null 2>&1 &
-
-echo "Saturno Desktop v$(cat "$SATURNO_DIR/VERSION") instalado. Reinicia sesión si se actualizaron plugins de Hyprland."
+echo "Saturno Desktop v$(cat "$SATURNO_DIR/VERSION") instalado. Pulsa Super + M (o ejecuta 'hyprctl dispatch exit') para reiniciar sesión limpio."

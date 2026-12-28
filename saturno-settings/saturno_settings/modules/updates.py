@@ -323,31 +323,10 @@ def _backup_component(comp_id: str) -> Path | None:
 
 
 def _reload_component(comp_id: str) -> None:
-    local_bin = Path.home() / ".local" / "bin"
-    if comp_id == "ags":
-        subprocess.run(["pkill", "-x", "ags"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        if shutil.which("ags"):
-            subprocess.Popen(["ags"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elif comp_id == "assets":
+    """Apply disk-only post-install steps; session restarts cleanly via hyprctl dispatch exit."""
+    if comp_id == "assets":
         if shutil.which("fc-cache"):
             subprocess.run(["fc-cache", "-f"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        subprocess.run(["pkill", "-x", "ags"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        if shutil.which("ags"):
-            subprocess.Popen(["ags"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elif comp_id == "widgets":
-        subprocess.run(["pkill", "-x", "turing-widgets"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        tw = local_bin / "turing-widgets"
-        if tw.is_file():
-            subprocess.Popen([str(tw)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["pkill", "-x", "turing-desktop-menu"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        dm = local_bin / "turing-desktop-menu"
-        if dm.is_file():
-            subprocess.Popen([str(dm)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elif comp_id == "wallpapers":
-        mpv = local_bin / "mpvpaper-daemon"
-        if mpv.is_file():
-            subprocess.run(["pkill", "-x", "mpvpaper-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-            subprocess.Popen([str(mpv), "daemon"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif comp_id == "plugins":
         plugins_dst = SATURNO_LOCAL_DIR / "plugins"
         symlink_map = {
@@ -366,8 +345,6 @@ def _reload_component(comp_id: str) -> None:
                 link_path.symlink_to(dst_so)
             except OSError:
                 pass
-        # Nota: no descargar/recargar plugins C++ en caliente en Hyprland 0.52.2 para evitar crashes;
-        # init_session.sh carga automáticamente los .so actualizados al reiniciar sesión.
 
 
 def rollback_saturno_component(comp_id: str) -> tuple[bool, str]:
@@ -1166,6 +1143,20 @@ class UpdatesModule(SettingsModule):
         self._saturno_row.add_suffix(sat_btns)
         sat_group.add(self._saturno_row)
 
+        # Banner de reinicio limpio de sesión (equivale a Super + M → Hyprlock)
+        self._saturno_relogin_row = Adw.ActionRow(
+            title="Reinicio de sesión pendiente",
+            subtitle="Cierra y reabre Hyprland (Super + M) para aplicar Saturno limpio",
+        )
+        self._saturno_relogin_row.add_prefix(Gtk.Image.new_from_icon_name("system-log-out-symbolic"))
+        relogin_btn = Gtk.Button(label="Reiniciar sesión", valign=Gtk.Align.CENTER)
+        relogin_btn.add_css_class("suggested-action")
+        relogin_btn.add_css_class("pill")
+        relogin_btn.connect("clicked", lambda *_: self._confirm_restart_hyprland_session())
+        self._saturno_relogin_row.add_suffix(relogin_btn)
+        self._saturno_relogin_row.set_visible(False)
+        sat_group.add(self._saturno_relogin_row)
+
         # Fuente personalizable de Saturno (permite usar tu propio fork/repositorio en GitHub)
         cur_repo = get_saturno_gh_repo()
         self._saturno_repo_row = Adw.ActionRow(
@@ -1408,10 +1399,26 @@ class UpdatesModule(SettingsModule):
             self._refresh_saturno_component_rows()
             if target_row is not None:
                 target_row.set_subtitle(msg)
-            if ok and comp_id == "all":
-                self._check_saturno_async()
+            if ok:
+                if hasattr(self, "_saturno_relogin_row") and self._saturno_relogin_row is not None:
+                    self._saturno_relogin_row.set_visible(True)
+                if comp_id == "all":
+                    self._check_saturno_async()
+                self._confirm_restart_hyprland_session()
 
         run_bg_async(lambda: apply_saturno_component_update(comp_id, info), _done)
+
+    def _confirm_restart_hyprland_session(self) -> None:
+        self._confirm_action(
+            heading="¿Reiniciar sesión ahora?",
+            body="Se cerrará Hyprland (Super + M) y volverá a entrar por Hyprlock para cargar Saturno limpio sin errores.",
+            confirm_label="Reiniciar sesión",
+            destructive=False,
+            on_confirm=lambda: run_bg_async(
+                lambda: run_cmd(["hyprctl", "dispatch", "exit"], timeout=5.0),
+                lambda _res, _err: None,
+            ),
+        )
 
     def _confirm_saturno_rollback(self, comp_id: str, label: str) -> None:
         self._confirm_action(
@@ -1429,11 +1436,15 @@ class UpdatesModule(SettingsModule):
             row.set_subtitle("Restaurando respaldo...")
 
         def _done(res: tuple[bool, str] | None, err: Exception | None) -> None:
-            _ok, msg = res if res else (False, str(err or "Error"))
+            ok, msg = res if res else (False, str(err or "Error"))
             self._set_saturno_buttons_sensitive(True)
             self._refresh_saturno_component_rows()
             if row is not None:
                 row.set_subtitle(msg)
+            if ok:
+                if hasattr(self, "_saturno_relogin_row") and self._saturno_relogin_row is not None:
+                    self._saturno_relogin_row.set_visible(True)
+                self._confirm_restart_hyprland_session()
 
         run_bg_async(lambda: rollback_saturno_component(comp_id), _done)
 
