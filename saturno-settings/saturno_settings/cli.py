@@ -5,8 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-if os.environ.get("GSK_RENDERER") is None:
-    os.environ["GSK_RENDERER"] = "ngl"
 import signal
 import socket
 import subprocess
