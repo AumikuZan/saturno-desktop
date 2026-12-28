@@ -30,9 +30,11 @@ cd saturno-desktop
 
 El script `install.sh` conserva tu configuración de barras existente (`~/.config/ags/positions.json`) y recarga los procesos de interfaz en caliente.
 
-## Actualizaciones desde Ajustes
+## Actualizaciones y repositorios personalizados
 
-En **Ajustes → Actualizaciones → Saturno Desktop**, el sistema consulta el último *Release* publicado en este repositorio (`AumikuZan/saturno-desktop`), descarga el código actualizado y los binarios precompilados adjuntos, y recarga la interfaz en caliente sin requerir privilegios de administrador ni recompilación.
+En **Ajustes → Actualizaciones → Saturno**, el sistema permite:
+- Actualizar o revertir (**Rollback**) cada componente por separado (`saturno-settings`, `ags`, `fonts`/`icons`, `widgets`, `wallpapers` y `plugins`).
+- Cambiar el **Repositorio de Saturno** a tu propio *fork* en GitHub (`usuario/tu-saturno`) manteniendo exactamente esta estructura (`VERSION`, `saturno-settings/`, `ags/`, `fonts/`, `icons/` y opcionalmente `saturno-bin-x86_64.tar.gz` en Releases).
 
 ## Licencia
 

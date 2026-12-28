@@ -39,12 +39,47 @@ FLAKE_LOCK_PATH = FLAKE_DIR / "flake.lock"
 FLAKE_TARGET = "/etc/nixos#turing"
 NIX_PROFILES_DIR = Path("/nix/var/nix/profiles")
 
-SATURNO_GH_REPO = "AumikuZan/saturno-desktop"
+SATURNO_DEFAULT_GH_REPO = "AumikuZan/saturno-desktop"
+SATURNO_REPO_CONFIG_FILE = Path.home() / ".config" / "saturno-settings" / "saturno_repo.json"
 SATURNO_LOCAL_DIR = Path.home() / ".local" / "share" / "saturno-desktop"
 SATURNO_BACKUPS_DIR = SATURNO_LOCAL_DIR / "backups"
 SATURNO_STATE_FILE = SATURNO_LOCAL_DIR / "components.json"
 SATURNO_VERSION_FILE = SATURNO_LOCAL_DIR / "VERSION"
 SATURNO_DEFAULT_VERSION = "1.0.0"
+
+
+def normalize_github_repo(raw: str) -> str:
+    """Normalize 'owner/repo' or 'https://github.com/owner/repo(.git)' into 'owner/repo'."""
+    s = raw.strip().rstrip("/")
+    for prefix in ("https://github.com/", "http://github.com/", "github.com/", "git@github.com:"):
+        if s.lower().startswith(prefix):
+            s = s[len(prefix):]
+            break
+    if s.endswith(".git"):
+        s = s[:-4]
+    parts = [p for p in s.split("/") if p]
+    if len(parts) >= 2 and re.match(r"^[A-Za-z0-9_.-]+$", parts[0]) and re.match(r"^[A-Za-z0-9_.-]+$", parts[1]):
+        return f"{parts[0]}/{parts[1]}"
+    return ""
+
+
+def get_saturno_gh_repo() -> str:
+    try:
+        if SATURNO_REPO_CONFIG_FILE.is_file():
+            data = json.loads(SATURNO_REPO_CONFIG_FILE.read_text(encoding="utf-8"))
+            repo = normalize_github_repo(str(data.get("repo") or ""))
+            if repo:
+                return repo
+    except Exception:
+        pass
+    return SATURNO_DEFAULT_GH_REPO
+
+
+def set_saturno_gh_repo(repo: str) -> str:
+    norm = normalize_github_repo(repo) or SATURNO_DEFAULT_GH_REPO
+    SATURNO_REPO_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SATURNO_REPO_CONFIG_FILE.write_text(json.dumps({"repo": norm}, indent=2) + "\n", encoding="utf-8")
+    return norm
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 APP_LOGOS_DIR = ASSETS_DIR / "apps"
@@ -110,6 +145,7 @@ def detect_installed_system_apps() -> list[tuple[str, str, str, str]]:
 SATURNO_COMPONENTS: list[tuple[str, str, str, str]] = [
     ("settings", "Ajustes y paneles", "saturno-settings (GTK4)", "preferences-system-symbolic"),
     ("ags", "Barras y Dock", "AGS v1 (conserva positions.json)", "view-grid-symbolic"),
+    ("assets", "Fuentes e iconos", "Material Symbols + iconos de inicio", "font-x-generic-symbolic"),
     ("widgets", "Widgets de escritorio", "turing-widgets + menú contextual", "view-app-grid-symbolic"),
     ("wallpapers", "Motor de fondos", "mpvpaper-daemon + saturno-wall-gpu", "preferences-desktop-wallpaper-symbolic"),
     ("plugins", "Plugins Hyprland 0.52.2", "hyprbars, Liquid Glass y DockFX", "application-x-addon-symbolic"),
@@ -226,6 +262,23 @@ def _backup_component(comp_id: str) -> Path | None:
         if src.is_dir():
             _merge_tree_safe(src, snap / "ags")
             created = True
+    elif comp_id == "assets":
+        fdir = Path.home() / ".local" / "share" / "fonts"
+        idir = Path.home() / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps"
+        if fdir.is_dir():
+            for f in fdir.glob("MaterialSymbols*.ttf"):
+                (snap / "fonts").mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, snap / "fonts" / f.name)
+                os.chmod(snap / "fonts" / f.name, (snap / "fonts" / f.name).stat().st_mode | 0o200)
+                created = True
+        if idir.is_dir():
+            for ic in ("turing-start-symbolic.svg", "turing-symbolic.svg"):
+                p = idir / ic
+                if p.is_file():
+                    (snap / "icons").mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(p, snap / "icons" / ic)
+                    os.chmod(snap / "icons" / ic, (snap / "icons" / ic).stat().st_mode | 0o200)
+                    created = True
     elif comp_id == "widgets":
         for bname in ("turing-widgets", "turing-desktop-menu"):
             p = local_bin / bname
@@ -272,6 +325,12 @@ def _backup_component(comp_id: str) -> Path | None:
 def _reload_component(comp_id: str) -> None:
     local_bin = Path.home() / ".local" / "bin"
     if comp_id == "ags":
+        subprocess.run(["pkill", "-x", "ags"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        if shutil.which("ags"):
+            subprocess.Popen(["ags"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif comp_id == "assets":
+        if shutil.which("fc-cache"):
+            subprocess.run(["fc-cache", "-f"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         subprocess.run(["pkill", "-x", "ags"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         if shutil.which("ags"):
             subprocess.Popen(["ags"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -329,6 +388,11 @@ def rollback_saturno_component(comp_id: str) -> tuple[bool, str]:
             _merge_tree_safe(latest / "ags", ags_dst)
             if saved_pos is not None:
                 pos_file.write_bytes(saved_pos)
+        elif comp_id == "assets":
+            if (latest / "fonts").is_dir():
+                _merge_tree_safe(latest / "fonts", Path.home() / ".local" / "share" / "fonts")
+            if (latest / "icons").is_dir():
+                _merge_tree_safe(latest / "icons", Path.home() / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps")
         elif comp_id in ("widgets", "wallpapers"):
             for f in latest.iterdir():
                 if f.is_file() and f.name != ".version":
@@ -350,9 +414,10 @@ def rollback_saturno_component(comp_id: str) -> tuple[bool, str]:
 def apply_saturno_component_update(comp_id: str, info: dict[str, str]) -> tuple[bool, str]:
     """Update a single Saturno component (or 'all') with automatic pre-update backup."""
     targets = [cid for cid, _, _, _ in SATURNO_COMPONENTS] if comp_id == "all" else [comp_id]
-    needs_src = any(t in ("settings", "ags") for t in targets)
+    needs_src = any(t in ("settings", "ags", "assets") for t in targets)
     needs_bin = any(t in ("widgets", "wallpapers", "plugins") for t in targets)
-    tarball_url = info.get("tarball_url") or f"https://github.com/{SATURNO_GH_REPO}/archive/refs/heads/main.tar.gz"
+    repo = get_saturno_gh_repo()
+    tarball_url = info.get("tarball_url") or f"https://github.com/{repo}/archive/refs/heads/main.tar.gz"
     bin_url = info.get("bin_url") or ""
     remote_ver = info.get("remote") or read_saturno_local_version()
     headers = {"User-Agent": "Turing-Saturno-Updater/1.0"}
@@ -396,6 +461,20 @@ def apply_saturno_component_update(comp_id: str, info: dict[str, str]) -> tuple[
                     if saved_pos is not None:
                         pos_file.write_bytes(saved_pos)
                     _write_saturno_component_version("ags", remote_ver)
+
+                if "assets" in targets:
+                    if (repo_root / "fonts").is_dir():
+                        _merge_tree_safe(repo_root / "fonts", Path.home() / ".local" / "share" / "fonts")
+                    if (repo_root / "icons").is_dir():
+                        _merge_tree_safe(repo_root / "icons", Path.home() / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps")
+                    elif (repo_root / "ags" / "assets" / "icons").is_dir():
+                        icons_dst = Path.home() / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps"
+                        icons_dst.mkdir(parents=True, exist_ok=True)
+                        for ic in ("turing-start-symbolic.svg", "turing-symbolic.svg"):
+                            src_ic = repo_root / "ags" / "assets" / "icons" / ic
+                            if src_ic.is_file():
+                                _atomic_install_file(src_ic, icons_dst / ic, executable=False)
+                    _write_saturno_component_version("assets", remote_ver)
 
             if needs_bin and bin_url:
                 bin_tar = tmp_path / "saturno-bin.tar.gz"
@@ -454,10 +533,11 @@ def read_saturno_local_version() -> str:
 
 
 def check_saturno_github_latest() -> dict[str, str]:
-    """Query GitHub releases/latest (fallback to main/VERSION) for AumikuZan/saturno-desktop."""
+    """Query GitHub releases/latest (fallback to main/VERSION) for the configured Saturno repo."""
+    repo = get_saturno_gh_repo()
     local_ver = read_saturno_local_version()
     headers = {"User-Agent": "Turing-Saturno-Updater/1.0", "Accept": "application/vnd.github+json"}
-    api_url = f"https://api.github.com/repos/{SATURNO_GH_REPO}/releases/latest"
+    api_url = f"https://api.github.com/repos/{repo}/releases/latest"
     try:
         req = urllib.request.Request(api_url, headers=headers)
         with urllib.request.urlopen(req, timeout=8) as resp:
@@ -473,9 +553,10 @@ def check_saturno_github_latest() -> dict[str, str]:
         if tag:
             return {
                 "ok": "1",
+                "repo": repo,
                 "local": local_ver,
                 "remote": tag,
-                "tarball_url": tarball or f"https://github.com/{SATURNO_GH_REPO}/archive/refs/tags/v{tag}.tar.gz",
+                "tarball_url": tarball or f"https://github.com/{repo}/archive/refs/tags/v{tag}.tar.gz",
                 "bin_url": bin_url,
                 "source": "release",
             }
@@ -483,7 +564,7 @@ def check_saturno_github_latest() -> dict[str, str]:
         pass
 
     # Fallback: read main/VERSION directly
-    raw_url = f"https://raw.githubusercontent.com/{SATURNO_GH_REPO}/main/VERSION"
+    raw_url = f"https://raw.githubusercontent.com/{repo}/main/VERSION"
     try:
         req = urllib.request.Request(raw_url, headers=headers)
         with urllib.request.urlopen(req, timeout=8) as resp:
@@ -491,16 +572,17 @@ def check_saturno_github_latest() -> dict[str, str]:
         if tag:
             return {
                 "ok": "1",
+                "repo": repo,
                 "local": local_ver,
                 "remote": tag,
-                "tarball_url": f"https://github.com/{SATURNO_GH_REPO}/archive/refs/heads/main.tar.gz",
+                "tarball_url": f"https://github.com/{repo}/archive/refs/heads/main.tar.gz",
                 "bin_url": "",
                 "source": "main",
             }
     except Exception as exc:
-        return {"ok": "0", "local": local_ver, "remote": "", "error": str(exc)}
+        return {"ok": "0", "repo": repo, "local": local_ver, "remote": "", "error": str(exc)}
 
-    return {"ok": "0", "local": local_ver, "remote": "", "error": "Repositorio aún sin publicar"}
+    return {"ok": "0", "repo": repo, "local": local_ver, "remote": "", "error": "Repositorio aún sin publicar"}
 
 
 def apply_saturno_update(info: dict[str, str]) -> tuple[bool, str]:
@@ -1078,6 +1160,19 @@ class UpdatesModule(SettingsModule):
         self._saturno_row.add_suffix(sat_btns)
         sat_group.add(self._saturno_row)
 
+        # Fuente personalizable de Saturno (permite usar tu propio fork/repositorio en GitHub)
+        cur_repo = get_saturno_gh_repo()
+        self._saturno_repo_row = Adw.ActionRow(
+            title="Repositorio de Saturno",
+            subtitle=f"{cur_repo} · Oficial" if cur_repo == SATURNO_DEFAULT_GH_REPO else f"{cur_repo} · Personalizado",
+        )
+        self._saturno_repo_row.add_prefix(Gtk.Image.new_from_icon_name("folder-remote-symbolic"))
+        repo_btn = Gtk.Button(label="Cambiar", valign=Gtk.Align.CENTER)
+        repo_btn.add_css_class("pill")
+        repo_btn.connect("clicked", lambda *_: self._prompt_saturno_repo())
+        self._saturno_repo_row.add_suffix(repo_btn)
+        sat_group.add(self._saturno_repo_row)
+
         self._saturno_comp_rows: dict[str, Adw.ActionRow] = {}
         self._saturno_comp_upd_btns: dict[str, Gtk.Button] = {}
         self._saturno_comp_rb_btns: dict[str, Gtk.Button] = {}
@@ -1193,6 +1288,43 @@ class UpdatesModule(SettingsModule):
         self._check_saturno_async()
         self.refresh(check_remote=True)
         return page
+
+    def _prompt_saturno_repo(self) -> None:
+        parent = self._get_parent_window()
+        cur_repo = get_saturno_gh_repo()
+        dialog = Adw.AlertDialog(
+            heading="Repositorio de Saturno",
+            body="Introduce un repositorio de GitHub (usuario/repo o URL) para usar tu propio fork o pack personalizado.",
+        )
+        dialog.add_response("reset", "Oficial")
+        dialog.add_response("cancel", "Cancelar")
+        dialog.add_response("save", "Guardar")
+        dialog.set_default_response("save")
+        dialog.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
+
+        entry = Gtk.Entry(text=cur_repo, placeholder_text="usuario/saturno-desktop")
+        dialog.set_extra_child(entry)
+        entry.connect("activate", lambda *_: dialog.response("save"))
+
+        def _on_resp(_d, resp: str) -> None:
+            if resp == "reset":
+                new_repo = set_saturno_gh_repo(SATURNO_DEFAULT_GH_REPO)
+            elif resp == "save":
+                norm = normalize_github_repo(entry.get_text())
+                if not norm:
+                    if self._saturno_repo_row is not None:
+                        self._saturno_repo_row.set_subtitle("Formato inválido — usa usuario/repositorio")
+                    return
+                new_repo = set_saturno_gh_repo(norm)
+            else:
+                return
+            if self._saturno_repo_row is not None:
+                tag = "Oficial" if new_repo == SATURNO_DEFAULT_GH_REPO else "Personalizado"
+                self._saturno_repo_row.set_subtitle(f"{new_repo} · {tag}")
+            self._check_saturno_async()
+
+        dialog.connect("response", _on_resp)
+        dialog.present(parent)
 
     def _refresh_saturno_component_rows(self) -> None:
         vers = _read_saturno_component_versions()

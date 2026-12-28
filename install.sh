@@ -23,8 +23,15 @@ if [ -n "$TMP_POS" ] && [ -f "$TMP_POS" ]; then
   mv -f "$TMP_POS" "$AGS_DIR/positions.json"
 fi
 
-# Instalar iconos simbólicos de Saturno/Turing en hicolor del usuario
-mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"
+# Instalar fuentes Material Symbols e iconos simbólicos de Saturno/Turing
+mkdir -p "$HOME/.local/share/fonts" "$HOME/.local/share/icons/hicolor/scalable/apps"
+if [ -d "$REPO_DIR/fonts" ]; then
+  cp -f "$REPO_DIR/fonts/"*.ttf "$HOME/.local/share/fonts/" 2>/dev/null || true
+  command -v fc-cache >/dev/null 2>&1 && fc-cache -f >/dev/null 2>&1 || true
+fi
+if [ -d "$REPO_DIR/icons" ]; then
+  cp -f "$REPO_DIR/icons/"*.svg "$HOME/.local/share/icons/hicolor/scalable/apps/" 2>/dev/null || true
+fi
 for ic in turing-start-symbolic.svg turing-symbolic.svg; do
   [ -f "$AGS_DIR/assets/icons/$ic" ] && cp -f "$AGS_DIR/assets/icons/$ic" "$HOME/.local/share/icons/hicolor/scalable/apps/$ic"
 done
