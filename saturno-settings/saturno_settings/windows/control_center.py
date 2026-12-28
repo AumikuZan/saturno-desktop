@@ -139,6 +139,9 @@ class _RustWidgetsProxy:
             return
         if self._proc is not None and self._proc.poll() is None:
             return
+        # Evitar doble instancia cuando init_session.sh ya lanzó turing-widgets hace milisegundos
+        if subprocess.run(["pgrep", "-x", "turing-widgets"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            return
         try:
             if self._log_fh is not None:
                 try:
