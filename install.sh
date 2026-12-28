@@ -12,6 +12,15 @@ rm -rf "$SATURNO_DIR/saturno-settings"
 cp -a "$REPO_DIR/saturno-settings" "$SATURNO_DIR/saturno-settings"
 cp -f "$REPO_DIR/VERSION" "$SATURNO_DIR/VERSION"
 
+# Si el wrapper de sistema aún no prioriza ~/.local/share/saturno-desktop, crear wrapper local en ~/.local/bin
+SYS_SAT="/run/current-system/sw/bin/saturno-settings"
+if [ -f "$SYS_SAT" ] && ! grep -q "saturno-desktop/saturno-settings" "$SYS_SAT" 2>/dev/null; then
+  rm -f "$BIN_DIR/saturno-settings"
+  sed "s|PKG_DIR=.*|PKG_DIR=\"\$HOME/.local/share/saturno-desktop/saturno-settings\"|g; s|PROJECT_DIR=.*|PROJECT_DIR=\"\$HOME/.local/share/saturno-desktop/saturno-settings\"|g" \
+    "$SYS_SAT" > "$BIN_DIR/saturno-settings"
+  chmod u+rwx "$BIN_DIR/saturno-settings"
+fi
+
 TMP_POS=""
 if [ -f "$AGS_DIR/positions.json" ]; then
   TMP_POS="$(mktemp)"

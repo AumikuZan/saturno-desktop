@@ -45,7 +45,7 @@ SATURNO_LOCAL_DIR = Path.home() / ".local" / "share" / "saturno-desktop"
 SATURNO_BACKUPS_DIR = SATURNO_LOCAL_DIR / "backups"
 SATURNO_STATE_FILE = SATURNO_LOCAL_DIR / "components.json"
 SATURNO_VERSION_FILE = SATURNO_LOCAL_DIR / "VERSION"
-SATURNO_DEFAULT_VERSION = "1.0.0"
+SATURNO_DEFAULT_VERSION = "1.0.1"
 
 
 def normalize_github_repo(raw: str) -> str:
@@ -359,10 +359,13 @@ def _reload_component(comp_id: str) -> None:
             dst_so = plugins_dst / so_name
             if not dst_so.is_file():
                 continue
-            link_path.parent.mkdir(parents=True, exist_ok=True)
-            if link_path.is_symlink() or link_path.exists():
-                link_path.unlink()
-            link_path.symlink_to(dst_so)
+            try:
+                link_path.parent.mkdir(parents=True, exist_ok=True)
+                if link_path.is_symlink() or link_path.exists():
+                    link_path.unlink()
+                link_path.symlink_to(dst_so)
+            except OSError:
+                pass
         # Nota: no descargar/recargar plugins C++ en caliente en Hyprland 0.52.2 para evitar crashes;
         # init_session.sh carga automáticamente los .so actualizados al reiniciar sesión.
 
@@ -517,6 +520,9 @@ def apply_saturno_component_update(comp_id: str, info: dict[str, str]) -> tuple[
         for t in targets:
             _reload_component(t)
         return (True, f"Actualizado a v{remote_ver} (respaldo guardado).")
+    except OSError as exc:
+        where = f" ({exc.filename})" if getattr(exc, "filename", None) else ""
+        return (False, f"Error{where}: {exc}")
     except Exception as exc:
         return (False, f"Error: {exc}")
 
