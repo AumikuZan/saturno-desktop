@@ -63,4 +63,4 @@ fi
 
 chmod -R u+w "$SATURNO_DIR" "$AGS_DIR" 2>/dev/null || true
 
-echo "Saturno Desktop v$(cat "$SATURNO_DIR/VERSION") instalado. Pulsa Super + M (o ejecuta 'hyprctl dispatch exit') para reiniciar sesión limpio."
+echo "Saturno Desktop v$(cat "$SATURNO_DIR/VERSION") instalado."
