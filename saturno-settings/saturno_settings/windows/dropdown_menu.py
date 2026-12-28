@@ -365,7 +365,7 @@ class DropdownMenu(Adw.ApplicationWindow):
         align_mode: str = "corner",
         resident: bool = True,
         layer_shell=None,
-        unmap_when_closed: bool = False,
+        unmap_when_closed: bool = True,
     ) -> None:
         super().__init__(application=app, title=namespace)
         type(self)._instances.add(self)
